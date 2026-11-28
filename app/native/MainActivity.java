@@ -127,10 +127,13 @@ public class MainActivity extends BridgeActivity {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && detail != null) {
                     why = detail.didCrash() ? "crashed" : "was closed by Android to free memory";
                 }
-                Log.e("YourFeed", "Web page process gone: " + why);
+                Log.e("YourFeed", "Web page process gone: " + why + (fullView != null ? " (in full screen)" : ""));
+                if (fullView != null) why += " during a full-screen video";
                 getSharedPreferences("yourfeed", Context.MODE_PRIVATE).edit()
                     .putString("restart", why + " at " + System.currentTimeMillis()).apply();
-                runOnUiThread(() -> recreate());
+                // Take the full-screen video layer down first, without touching the page (it's gone): restarting
+                // with it still attached could close the app instead (28 Nov 2026, crashes in full-screen video)
+                runOnUiThread(() -> { dropFullScreen(); recreate(); });
                 return true;
             }
         });
@@ -225,6 +228,16 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
+    // Full screen torn down without talking to the page: for when the page's process has gone
+    private void dropFullScreen() {
+        if (fullView == null) return;
+        try { ((ViewGroup) getWindow().getDecorView()).removeView(fullView); } catch (Exception ignored) {}
+        fullView = null; fullCallback = null; pagePlaying = false;
+        try { getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); } catch (Exception ignored) {}
+        try { setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED); } catch (Exception ignored) {}
+        if (exitFull != null) exitFull.setEnabled(false);
+    }
+
     private void leaveFullScreen() {
         if (fullView == null) return;
         ViewGroup decor = (ViewGroup) getWindow().getDecorView();
@@ -234,9 +247,10 @@ public class MainActivity extends BridgeActivity {
         new WindowInsetsControllerCompat(getWindow(), decor).show(WindowInsetsCompat.Type.systemBars());
         setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
         if (exitFull != null) exitFull.setEnabled(false);
-        if (fullCallback != null) { fullCallback.onCustomViewHidden(); fullCallback = null; }
+        try { if (fullCallback != null) fullCallback.onCustomViewHidden(); } catch (Exception e) { Log.e("YourFeed", "Leaving full screen", e); }
+        fullCallback = null;
         // Tell the page: it pauses the video and scrolls back to where you were
-        bridge.getWebView().evaluateJavascript("window.yfVideoExit && window.yfVideoExit()", null);
+        try { bridge.getWebView().evaluateJavascript("window.yfVideoExit && window.yfVideoExit()", null); } catch (Exception e) { Log.e("YourFeed", "Leaving full screen", e); }
     }
 
     @Override
