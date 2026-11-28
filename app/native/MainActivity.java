@@ -53,6 +53,20 @@ public class MainActivity extends BridgeActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         if (bridge == null) return;
+        // A crash on the Android side closes the app with no trace the page can see: note what it was (one line
+        // and the first few places in our code), then let Android carry on as usual. Read once by takeCrash().
+        final Thread.UncaughtExceptionHandler previous = Thread.getDefaultUncaughtExceptionHandler();
+        Thread.setDefaultUncaughtExceptionHandler((thread, e) -> {
+            try {
+                StringBuilder sb = new StringBuilder(String.valueOf(e)).append(" on ").append(thread.getName());
+                StackTraceElement[] st = e.getStackTrace();
+                for (int i = 0; i < Math.min(6, st.length); i++) sb.append(" | ").append(st[i]);
+                Throwable cause = e.getCause(); if (cause != null) sb.append(" | caused by ").append(cause);
+                getSharedPreferences("yourfeed", Context.MODE_PRIVATE).edit()
+                    .putString("crash", sb.toString() + " at " + System.currentTimeMillis()).commit();
+            } catch (Throwable ignored) {}
+            if (previous != null) previous.uncaughtException(thread, e);
+        });
         noisy = new BroadcastReceiver() {
             @Override
             public void onReceive(Context context, Intent intent) {
@@ -83,6 +97,15 @@ public class MainActivity extends BridgeActivity {
                     bars.setAppearanceLightStatusBars(!dark);
                     bars.setAppearanceLightNavigationBars(!dark);
                 });
+            }
+
+            // What the last Android-side crash was (see onCreate), once; "" if there wasn't one
+            @JavascriptInterface
+            public String takeCrash() {
+                SharedPreferences prefs = getSharedPreferences("yourfeed", Context.MODE_PRIVATE);
+                String what = prefs.getString("crash", "");
+                prefs.edit().remove("crash").apply();
+                return what;
             }
 
             // Why the page was last restarted (see onRenderProcessGone below), once; "" if it wasn't

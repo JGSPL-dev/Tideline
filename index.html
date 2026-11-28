@@ -7202,6 +7202,10 @@ function buildReport(){
     ...rows.sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status) || byName(a.f, b.f))
       .map(r => `- ${r.f.title} [${platformOf(r.f)}] ${r.status.toUpperCase()}${r.f.error ? ": " + r.f.error : ""}\n    ${r.its} stories${r.newest ? ", newest " + ago(r.newest) : ""}${r.f.lastFetched ? ", checked " + ago(r.f.lastFetched) : ""}${r.f.fails ? `, ${r.f.fails} failed checks in a row` : ""}\n    ${isPrivateFeed(r.f) ? redactUrl(r.f.url) + " (private, access code hidden)" : r.f.url}${routeLine(r.f) ? "\n    routes: " + routeLine(r.f) : ""}`)
   ];
+  // The app's own recent problems (crashes, restarts, errors), newest first, with private links blanked:
+  // what's needed to work out a crash report (28 Nov 2026)
+  const errs = store.get("yf.errlog", []).slice(-12).reverse();
+  if (errs.length) lines.push("", "Recent app problems:", ...errs.map(e => `  ${new Date(e.t).toLocaleString("en-GB")} · ${String(e.m).replace(/https?:\/\/[^\s"')]+/g, u => redactUrl(u))}`));
   return {rows, failing, causes, byPlatform, text: lines.join("\n")};
 }
 function openReport(focusId){
@@ -7764,6 +7768,11 @@ function startTidy(){
 const safely = (name, fn) => { try{ fn(); }catch(e){ console.warn(name, e); logError(name + ": " + (e && e.message || e)); } };
 safely("Downloads", initDownloads);
 safely("Crash check", crashCheck);
+// The Android side of the app crashed last time: Android closed it, so say so now and keep the details
+safely("Crash note", () => {
+  const c = window.YFNative && window.YFNative.takeCrash && window.YFNative.takeCrash();
+  if (c){ logError("App crashed: " + c); setTimeout(() => toast("YOURFEED CLOSED UNEXPECTEDLY · DETAILS IN SOURCE HEALTH REPORT"), 1500); }
+});
 // Android stopped the page (usually to free memory) and the app restarted it: say so, and keep a note
 safely("Restart note", () => {
   const r = window.YFNative && window.YFNative.takeRestart && window.YFNative.takeRestart();
