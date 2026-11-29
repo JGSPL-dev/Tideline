@@ -61,7 +61,13 @@ public class MainActivity extends BridgeActivity {
                 StringBuilder sb = new StringBuilder(String.valueOf(e)).append(" on ").append(thread.getName());
                 StackTraceElement[] st = e.getStackTrace();
                 for (int i = 0; i < Math.min(6, st.length); i++) sb.append(" | ").append(st[i]);
-                Throwable cause = e.getCause(); if (cause != null) sb.append(" | caused by ").append(cause);
+                // The real reason is usually at the bottom of the chain (a plugin's error arrives wrapped twice)
+                Throwable root = e; while (root.getCause() != null && root.getCause() != root) root = root.getCause();
+                if (root != e) {
+                    sb.append(" || ROOT ").append(root);
+                    StackTraceElement[] rs = root.getStackTrace();
+                    for (int i = 0; i < Math.min(5, rs.length); i++) sb.append(" | ").append(rs[i]);
+                }
                 getSharedPreferences("yourfeed", Context.MODE_PRIVATE).edit()
                     .putString("crash", sb.toString() + " at " + System.currentTimeMillis()).commit();
             } catch (Throwable ignored) {}

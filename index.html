@@ -1751,7 +1751,7 @@ const store = {
   }
 };
 // Errors after start-up go to a short log (see the safety net script above); start-up errors show a rescue screen
-function logError(msg){ try{ const l = store.get("yf.errlog", []); l.push({t: Date.now(), m: String(msg).slice(0, 300)}); localStorage.setItem("yf.errlog", JSON.stringify(l.slice(-20))); }catch{} }
+function logError(msg){ try{ const l = store.get("yf.errlog", []); l.push({t: Date.now(), m: String(msg).slice(0, /^App crashed/.test(msg) ? 1500 : 300)}); localStorage.setItem("yf.errlog", JSON.stringify(l.slice(-20))); }catch{} }
 // Stories live in IndexedDB (no 5 MB limit); localStorage keeps only small settings. One record holds the list.
 const itemsDB = (() => {
   let dbp = null;

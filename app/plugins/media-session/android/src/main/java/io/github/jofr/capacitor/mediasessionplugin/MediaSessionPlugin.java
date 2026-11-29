@@ -104,21 +104,44 @@ public class MediaSessionPlugin extends Plugin {
 
         final boolean httpUrl = url.startsWith("http");
         if (httpUrl) {
+            // YourFeed: time limits, and the picture read in full first so it can be shrunk (a huge artwork file
+            // could use up memory). A failure is thrown and caught by setMetadata: no artwork, no crash.
             HttpURLConnection connection = (HttpURLConnection) (new URL(url)).openConnection();
+            connection.setConnectTimeout(5000);
+            connection.setReadTimeout(8000);
             connection.setDoInput(true);
             connection.connect();
-            InputStream inputStream = connection.getInputStream();
-            return BitmapFactory.decodeStream(inputStream);
+            try (InputStream inputStream = connection.getInputStream()) {
+                java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+                byte[] buf = new byte[16384]; int n, total = 0;
+                while ((n = inputStream.read(buf)) != -1) {
+                    total += n; if (total > 8 * 1024 * 1024) throw new IOException("Artwork too large");
+                    out.write(buf, 0, n);
+                }
+                return decodeSmall(out.toByteArray());
+            } finally { connection.disconnect(); }
         }
 
         int base64Index = url.indexOf(";base64,");
         if (base64Index != -1) {
             String base64Data = url.substring(base64Index + 8);
             byte[] decoded = Base64.decode(base64Data, Base64.DEFAULT);
-            return BitmapFactory.decodeByteArray(decoded, 0, decoded.length);
+            return decodeSmall(decoded);
         }
 
         return null;
+    }
+
+    // Lock-screen artwork never needs more than about 512 px: decode at a fraction of a bigger picture's size
+    private static Bitmap decodeSmall(byte[] data) {
+        BitmapFactory.Options bounds = new BitmapFactory.Options();
+        bounds.inJustDecodeBounds = true;
+        BitmapFactory.decodeByteArray(data, 0, data.length, bounds);
+        int sample = 1;
+        while (bounds.outWidth / (sample * 2) >= 512 && bounds.outHeight / (sample * 2) >= 512) sample *= 2;
+        BitmapFactory.Options opts = new BitmapFactory.Options();
+        opts.inSampleSize = sample;
+        return BitmapFactory.decodeByteArray(data, 0, data.length, opts);
     }
 
     @PluginMethod
@@ -127,12 +150,25 @@ public class MediaSessionPlugin extends Plugin {
         artist = call.getString("artist", artist);
         album = call.getString("album", album);
 
+        // YourFeed: offline (a downloaded episode) the artwork can't be fetched; that used to throw out of here and
+        // close the app every time play was pressed (29 Nov 2026). Now any failure just means no artwork.
         final JSArray artworkArray = call.getArray("artwork");
-        final List<JSONObject> artworkList = artworkArray.toList();
-        for (JSONObject artwork : artworkList) {
-            String src = artwork.getString("src");
-            if (src != null) {
-                this.artwork = urlToBitmap(src);
+        if (artworkArray != null) {
+            this.artwork = null;
+            try {
+                final List<JSONObject> artworkList = artworkArray.toList();
+                for (JSONObject artwork : artworkList) {
+                    String src = artwork.optString("src", null);
+                    if (src == null) continue;
+                    try {
+                        Bitmap b = urlToBitmap(src);
+                        if (b != null) { this.artwork = b; break; }
+                    } catch (Throwable e) {
+                        Log.w(TAG, "Couldn't load media artwork: " + e);
+                    }
+                }
+            } catch (Throwable e) {
+                Log.w(TAG, "Couldn't read media artwork list: " + e);
             }
         }
 
