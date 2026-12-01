@@ -75,3 +75,16 @@ def test_back_to_top_shows_waiting_stories(app):
     assert p.evaluate("scrollY") < 100
     assert "brand new story" in p.text_content("#list").lower()
     assert a.errors == []
+
+def test_see_all_results_stays_in_the_add_screen(app):
+    # "See all N results" shows every result grouped by kind in the same screen (no old-style page)
+    a = app(feeds=[]); p = a.page
+    a.open_add(); p.fill("#addInput", "football"); p.click("#addBtn")
+    more = p.locator("#searchResults .more-btn"); more.wait_for(timeout=10000)
+    more.click()
+    p.locator("#searchResults .rsec h3").first.wait_for()
+    assert p.locator("dialog[open]").count() <= 1, "no second page opened"
+    heads = p.locator("#searchResults .rsec h3").all_inner_texts()
+    assert any(h.upper().startswith("ARTICLES") for h in heads), heads
+    p.screenshot(path="/tmp/seeall.png")
+    assert a.errors == []

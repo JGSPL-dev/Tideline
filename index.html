@@ -1585,24 +1585,6 @@ body.has-mini .article-page.og-ep .dlg{padding-bottom:0}
     <div class="inner" id="rpBody"></div>
   </div>
 </dialog>
-<dialog id="searchPage" class="fullpage" aria-labelledby="spTitle">
-  <div class="dlg">
-    <header>
-      <button class="btn icon" id="spBack" aria-label="Back to menu">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>
-      </button>
-      <h2 id="spTitle">Add to your feed</h2>
-    </header>
-    <div class="inner">
-      <form id="spForm" class="addrow" autocomplete="off">
-        <input id="spInput" type="search" enterkeyhint="search" placeholder="Paste a link or search" aria-label="Search for something to follow" autocapitalize="off" autocorrect="off">
-        <button class="btn primary" type="submit">Search</button>
-      </form>
-      <div class="chips sfilters" id="spFilters" role="toolbar" aria-label="Search in"></div>
-      <div id="spResults" class="sresults"></div>
-    </div>
-  </div>
-</dialog>
 
 <script>
 // Start-up safety net. Kept separate from the app script so it still works if that script fails to start.
@@ -6283,10 +6265,11 @@ function sortSocial(r, m){
 }
 const SEARCHERS = {web: searchWebAll, youtube: searchYouTubeAll, podcasts: searchPodcasts, news: searchNews, social: searchSocial};
 
-// One search, shared by the menu's top results and the full "Add to your feed" page
+// One search, shown in the add screen (top results, or every result grouped by kind after "See all")
 const search = {q: "", filter: store.get("tl.searchFilter", "all"), seq: 0, results: {}, status: {}};
 if (search.filter !== "all" && !PILLS.some(p => p.key === search.filter)) search.filter = "all";   // old platform pills
 function startSearch(q){
+  search.full = false;
   if (q === search.q && Object.keys(search.status).length){ renderAllResults(); return; }
   const seq = ++search.seq;
   search.q = q; search.results = {}; search.status = {};
@@ -6321,16 +6304,15 @@ function renderFilterChips(box, onPick){
     box.append(b);
   });
 }
-function renderAllResults(){
-  renderTopResults();
-  if ($("#searchPage").open) renderFullResults();
-}
+function renderAllResults(){ renderTopResults(); }
 function renderTopResults(){
   const box = $("#searchResults");
   renderFilterChips($("#searchFilters"), renderAllResults);
   if (!search.q){ box.hidden = true; return; }
   box.hidden = false; box.textContent = "";
   if (search.filter === "conversations") box.append(serviceBar(renderAllResults));
+  // "See all" opens every result here, grouped by kind (it used to open a separate page in the old look; 1 Dec 2026)
+  if (search.full){ renderSections(box); return; }
   const list = mixed(filterKeys(search.filter), 10);
   const waiting = loadingNames(search.filter);
   const ul = el("ul", "rlist");
@@ -6341,14 +6323,11 @@ function renderTopResults(){
   const total = countFor(search.filter);
   if (total > list.length || (waiting.length && list.length)){
     const more = el("button", "btn more-btn", total > list.length ? `See all ${total} results` : "See all results"); more.type = "button";
-    more.onclick = openSearchPage;
+    more.onclick = () => { search.full = true; renderTopResults(); box.scrollIntoView({block: "start"}); };
     box.append(more);
   }
 }
-function renderFullResults(){
-  renderFilterChips($("#spFilters"), renderAllResults);
-  const box = $("#spResults"); box.textContent = "";
-  if (search.filter === "conversations") box.append(serviceBar(renderAllResults));
+function renderSections(box){
   const keys = filterKeys(search.filter);
   keys.forEach(k => {
     const label = PILLS.find(s => s.key === k).label;
@@ -6364,19 +6343,13 @@ function renderFullResults(){
       const ul = el("ul", "rlist"); list.slice(0, cap).forEach(r => ul.append(resultEl(r, false))); sec.append(ul);
       if (list.length > cap){
         const m = el("button", "btn more-btn", `Show all ${list.length} ${label.toLowerCase()}`); m.type = "button";
-        m.onclick = () => { search.filter = k; store.set("tl.searchFilter", k); renderAllResults(); $("#spResults").scrollIntoView({block: "start"}); };
+        m.onclick = () => { search.filter = k; store.set("tl.searchFilter", k); renderAllResults(); box.scrollIntoView({block: "start"}); };
         sec.append(m);
       }
     }
     if (keys.length > 1 && !list.length && !pillLoading(k)) sec.classList.add("quiet");
     box.append(sec);
   });
-}
-function openSearchPage(){
-  const sp = $("#searchPage");
-  $("#spInput").value = search.q;
-  if (!sp.open) sp.showModal();
-  renderFullResults();
 }
 // Load missing channel pictures a few at a time, after the results are on screen
 const picQueue = []; let picBusy = 0;
@@ -6533,16 +6506,6 @@ function gnEmptyOffer({name, url}){
   };
   box.append(q, go, hint);
 }
-// Full "Add to your feed" page
-$("#spForm").addEventListener("submit", e => {
-  e.preventDefault();
-  const q = $("#spInput").value.trim(); if (!q) return;
-  if (isAddress(q)){ $("#addInput").value = q; $("#searchPage").close(); $("#addForm").requestSubmit(); return; }
-  $("#addInput").value = q; $("#addBtn").textContent = "Search";
-  startSearch(q);
-});
-$("#spBack").onclick = () => $("#searchPage").close();
-$("#searchPage").addEventListener("close", () => { renderTopResults(); renderFeedList(); });
 renderFilterChips($("#searchFilters"), renderAllResults);
 
 /* ---------- design settings ---------- */
@@ -7684,7 +7647,6 @@ function goBack(){
   const ob = document.querySelector("dialog.onboard[open]"); if (ob){ ob.close(); ob.remove(); return true; }
   if ($("#articlePage").open){ $("#articlePage").close(); return true; }
   if ($("#reportPage").open){ $("#reportPage").close(); return true; }
-  if ($("#searchPage").open){ $("#searchPage").close(); return true; }
   if (dlg.open){
     if (editingId){ editingId = null; renderFeedList(); return true; }
     if ($("#panelSettings").classList.contains("og-sub")){ ogSetPage(null); return true; }
