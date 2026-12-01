@@ -2628,6 +2628,8 @@ function parseFeed(xml, feed){
   // Dates in the future (a site with its clock or time zone wrong) are brought back to now.
   { const seenAt = Date.now(); items.forEach((it, n) => { if (!it.date) it.date = seenAt - n * 1000; else if (it.date > seenAt + 600000) it.date = seenAt; }); }
   items = items.sort((a, b) => b.date - a.date).slice(0, 40);
+  // Social sources: posts with clearly sexual words are left out (always on, 1 Dec 2026)
+  if (feed && isSocialFeed(feed)) items = items.filter(it => !adultText([it.title, it.summary].join(" ")));
   return {title: htmlToText(title), items, everyMin: feedHintMinutes(root), icon: safeUrl((icon || "").trim()) || "", site: safeUrl((site || "").trim()) || ""};
 }
 const KEEP_PARSE = 80;   // entries processed per feed (40 are kept; the spare allow for filtering)
@@ -3492,11 +3494,13 @@ async function fetchLive(tp){
   const hit = liveCache.get(tp.key); if (hit && Date.now() - hit.at < 5 * 60000) return hit.posts;
   const tag = tp.label.replace(/[^\p{L}\p{N}]+/gu, "");
   const asks = [];
-  if (tag.length >= 3) asks.push(getJSON(`https://mastodon.social/api/v1/timelines/tag/${encodeURIComponent(tag)}?limit=40`).then(list => (Array.isArray(list) ? list : []).filter(p => (p.language || "").slice(0, 2) === APP_LANG && !p.sensitive && !p.spoiler_text).map(p => ({
+  if (tag.length >= 3) asks.push(getJSON(`https://mastodon.social/api/v1/timelines/tag/${encodeURIComponent(tag)}?limit=40`).then(list => (Array.isArray(list) ? list : []).filter(p => (p.language || "").slice(0, 2) === APP_LANG && !p.sensitive && !p.spoiler_text &&
+    !isAdultSocial({text: [p.content, p.account && p.account.display_name, p.account && p.account.note].join(" ").replace(/<[^>]+>/g, " "), ids: [p.account && p.account.url, p.account && "@" + p.account.acct]})).map(p => ({
     id: "m:" + p.id, who: (p.account && (p.account.display_name.replace(/:[\w+-]+:/g, "").trim() || p.account.username || p.account.acct) || "").slice(0, 40), handle: "@" + (p.account && p.account.acct || ""), where: "Mastodon",
     at: Date.parse(p.created_at) || 0, text: liveText(p.content), url: p.url || p.uri }))).catch(() => []));
   // Bluesky's public.api host refuses searches without an account (403 since late 2026); api.bsky.app answers
-  asks.push(getJSON(`https://api.bsky.app/xrpc/app.bsky.feed.searchPosts?q=${encodeURIComponent('"' + tp.label + '"')}&lang=${APP_LANG}&sort=latest&limit=40`).then(j => ((j && j.posts) || []).filter(p => { const l = p.record && p.record.langs; return !l || !l.length || l.some(x => String(x).slice(0, 2) === APP_LANG); }).map(p => ({
+  asks.push(getJSON(`https://api.bsky.app/xrpc/app.bsky.feed.searchPosts?q=${encodeURIComponent('"' + tp.label + '"')}&lang=${APP_LANG}&sort=latest&limit=40`).then(j => ((j && j.posts) || []).filter(p => { const l = p.record && p.record.langs; return (!l || !l.length || l.some(x => String(x).slice(0, 2) === APP_LANG)) &&
+    !isAdultSocial({labels: [...(p.labels || []), ...((p.author && p.author.labels) || [])], text: [p.record && p.record.text, p.author && p.author.displayName, p.author && p.author.handle].join(" "), ids: [p.author && p.author.handle]}); }).map(p => ({
     id: "b:" + p.uri, who: (p.author && (p.author.displayName || p.author.handle) || "").slice(0, 40), handle: "@" + (p.author && p.author.handle || ""), where: "Bluesky",
     at: Date.parse(p.record && p.record.createdAt || p.indexedAt) || 0, text: String(p.record && p.record.text || "").replace(/\s+/g, " ").trim(),
     url: p.author && p.uri ? `https://bsky.app/profile/${p.author.handle}/post/${p.uri.split("/").pop()}` : "" }))).catch(() => []));
@@ -5933,6 +5937,7 @@ async function addFeed(raw, direct, kind){
   }
   if (state.feeds.some(f => f.url === feed.url)) throw new Error("You already follow that feed");
   if (isPrivateUrl(feed.url)) feed.private = true; else delete feed.webOk;
+  if (isSocialFeed(feed) && isBlocked(feed.url)) throw new Error("YourFeed doesn't show adult content");
   // Google keeps feeds for its news sections, but the feed of a "thing" topic (a company, a person: Analogue the
   // games company) is often empty even though its web page has stories. Offer a search for its name instead.
   if (/news\.google\.com\/rss\/topics\//.test(feed.url) && !p.items.length){
@@ -6209,7 +6214,41 @@ function searchNews(q){
       desc: "The same search from the US edition, for wider coverage."}
   ]);
 }
+/* ---------- adult content on social sources (always on, no setting; 1 Dec 2026) ---------- */
+// Social search results, live posts and posts from social feeds (Bluesky, Mastodon, Lemmy, PeerTube) are checked
+// against: the platforms' own adult labels and flags, clearly sexual words, and the block list (servers and accounts:
+// built-in, plus the service's /blocklist fetched once a day). Websites, YouTube and podcasts aren't filtered.
+// Clearly sexual words and phrases only. Identity words (gay, lesbian, bi, trans, queer) never count on their own;
+// "twink" only next to movies/videos/pics. Whole words, so "Cumbria", "Essex", "Scunthorpe", "The Kinks", "Ford
+// Escort", "Pussy Riot", "blue tits" and "The Naked Chef" are fine (tested: tests/browser/test_adult.py).
+const ADULT_WORDS = /(?:^|[^\p{L}\p{N}])(porn\p{L}*|pr0n|xxx+|nsfw|onlyfans|only\s?fans|fansly|hentai|nudes?|nudity|nudist\p{L}*|fetish\p{L}*|bdsm|camgirls?|cam\s?models?|sex\s?work(?:er|ers|ing)?|erotic\p{L}*|erotica|lewd|horny|milfs?|dilfs?|cumshots?|dick\s?pics?|boobs?|titties|lolicon|shotacon|yiff\p{L}*|rule\s?34|r18|twinks?\s+(?:movies?|videos?|vids|pics|photos|porn|sex)|(?:gay|lesbian|bi)\s+(?:porn|sex\s?videos?|xxx))(?=$|[^\p{L}\p{N}])/iu;
+const ADULT_AGE = /(?:^|\s)18\s?\+(?:\s|$|[^\p{L}\p{N}])|\b(?:adults?\s+only|over\s?18s?\s+only|minors?\s+(?:dni|do\s+not\s+interact))\b/iu;
+const adultText = t => !!t && (ADULT_WORDS.test(t) || ADULT_AGE.test(t));
+const ADULT_LABELS = new Set(["porn", "sexual", "nudity", "graphic-media", "gore", "sexual-figurative"]);
+const BLOCK_SERVERS = ["baraag.net", "pawoo.net"];
+function loadBlockList(){
+  if (!serviceBase() || Date.now() - store.get("yf.blocklistAt", 0) < 86400000) return;
+  viaService("/blocklist", {}, 15000).then(t => { const j = JSON.parse(t);
+    store.set("yf.blocklist", {servers: (j.servers || []).slice(0, 5000), accounts: (j.accounts || []).slice(0, 5000)}); store.set("yf.blocklistAt", Date.now()); }).catch(() => {});
+}
+// Is any of these addresses or handles ("https://server/@name", "@name@server", "name.bsky.social") on the block list?
+function isBlocked(...xs){
+  const b = store.get("yf.blocklist", {}), servers = [...BLOCK_SERVERS, ...(b.servers || [])], accounts = new Set(b.accounts || []);
+  return xs.filter(Boolean).some(x => {
+    x = String(x).toLowerCase();
+    const acct = x.match(/@?([\w.-]+)@([\w-]+(?:\.[\w-]+)+)/), at = x.match(/^https?:\/\/([^/]+)\/@([\w.-]+)/);
+    let host = ""; try{ host = /^https?:/.test(x) ? new URL(x).hostname : acct ? acct[2] : x; }catch{}
+    if (acct && accounts.has(acct[1] + "@" + acct[2])) return true;
+    if (at && accounts.has(at[2] + "@" + at[1])) return true;
+    return !!host && servers.some(sv => host === sv || host.endsWith("." + sv));
+  });
+}
+const isAdultSocial = ({labels, nsfw, text, ids = []}) => !!nsfw || (labels || []).some(l => ADULT_LABELS.has(String(l && l.val || l))) || adultText(text) || isBlocked(...ids);
+const isSocialFeed = f => platformOf(f) === "Social" || /\/feeds\/videos\.xml\?videoChannelName=/.test(f.url || "");
 async function searchSocial(q){
+  // Mastodon accounts only when the search is for one ("@name@server"); its search still finds Lemmy communities and
+  // PeerTube channels (1 Dec 2026)
+  const mastoQ = /^@?[\w.-]+@[\w-]+(\.[\w-]+)+$/.test(q.trim());
   const out = [];
   const bsky = getJSON("https://public.api.bsky.app/xrpc/app.bsky.actor.searchActors?limit=15&q=" + encodeURIComponent(q)).then(async j => {
     let actors = j.actors || [];
@@ -6227,6 +6266,7 @@ async function searchSocial(q){
       const h = a.handle || "";
       if (/\.ap\.brid\.gy$/.test(h)) continue;                                                      // a fediverse account copied in: Mastodon search finds the original
       if (/\.web\.brid\.gy$/.test(h)){ out.push(directFor(r.title, h.replace(/\.web\.brid\.gy$/, ""))); continue; }   // a website copied in
+      if (isAdultSocial({labels: a.labels, text: [r.title, r.desc, h].join(" "), ids: [h]})) continue;
       const bot = (a.labels || []).some(l => l.val === "bot") || MIRROR_NOTE.test(r.desc);
       if (bot && MIRROR_WHAT.test(r.desc + " " + r.title)){ out.push(directFor(r.title, "")); continue; }
       out.push(r);
@@ -6238,7 +6278,10 @@ async function searchSocial(q){
       const r = {kind: "mastodon", title: a.display_name || a.username, url: a.url.replace(/\/$/, "") + ".rss",
         website: a.url, site: "@" + a.acct + (a.acct.includes("@") ? "" : "@mastodon.social"), desc: htmlToText(a.note || ""),
         followers: a.followers_count || 0, icon: safeUrl(a.avatar_static || a.avatar || ""), person: true};
-      out.push(sortSocial(r, {bot: !!a.bot, group: !!a.group, acct: a.acct || "", name: a.username || ""}));
+      if (isAdultSocial({text: [r.title, r.desc, a.acct].join(" "), ids: [a.url, "@" + a.acct]})) continue;
+      const x = sortSocial(r, {bot: !!a.bot, group: !!a.group, acct: a.acct || "", name: a.username || ""});
+      if (x && x.kind === "mastodon" && !mastoQ) continue;
+      out.push(x);
     }
   });
   const res = await Promise.allSettled([bsky, masto]);
@@ -7285,6 +7328,7 @@ document.querySelectorAll(".setfold .sf-chev").forEach(c => c.innerHTML = ICON_C
 $("#shareSites").checked = store.get("yf.shareSites", null) === true;
 $("#shareSites").onchange = e => store.set("yf.shareSites", e.target.checked);
 setTimeout(loadCommunity, 4000);
+setTimeout(loadBlockList, 5000);
 renderFaqs();
 // One settings folder open at a time: opening one folds the rest
 document.querySelectorAll(".setfold").forEach(d => d.addEventListener("toggle", () => {

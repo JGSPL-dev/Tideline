@@ -16,10 +16,11 @@ const KV = {get: async k => kv.has(k) ? JSON.parse(kv.get(k)) : null, put: async
 // The outside world
 const RSS = '<?xml version="1.0"?><rss version="2.0"><channel><title>Good Food</title><item><title>a</title><link>https://bbcgoodfood.com/a</link></item></channel></rss>';
 const PAGE_HTML = '<html><head><title>Good Food</title><link rel="alternate" type="application/rss+xml" href="/feed"></head><body>A web page</body></html>';
-const asked = [];
+const asked = []; let gnBusy = false;
 globalThis.fetch = async (u) => {
   u = String(u && u.url || u); asked.push(u);
   if (u === "https://bigpod.example/feed") return new Response('<?xml version="1.0"?><rss version="2.0"><channel><title>Big</title>' + Array.from({length: 2000}, (_, i) => `<item><title>Ep ${2000 - i}</title><description>${"notes ".repeat(600)}</description></item>`).join("") + "</channel></rss>", {status: 200, headers: {"content-type": "application/rss+xml"}});
+  if (u.startsWith("https://news.google.com/")) return gnBusy ? new Response("busy", {status: 503}) : new Response(RSS, {status: 200, headers: {"content-type": "application/rss+xml"}});
   if (/^https:\/\/(www\.)?bbcgoodfood\.com\/feed/.test(u)) return new Response(RSS, {status: 200, headers: {"content-type": "application/rss+xml"}});
   if (/^https:\/\/(www\.)?bbcgoodfood\.com\//.test(u)) return new Response(PAGE_HTML, {status: 200, headers: {"content-type": "text/html"}});
   return new Response("not found", {status: 404});
@@ -199,4 +200,37 @@ test("rate limit per connection", async () => {
   let last;
   for (let i = 0; i < 200; i++){ last = await call("/health", {ip: "8.8.4.4"}); if (last.status === 429) break; }
   assert.equal(last.status, 429);
+});
+
+test("Google News: a copy is kept, used for 10 minutes and served when Google refuses", async () => {
+  const gn = "https://news.google.com/rss/search?q=Test&hl=en-GB&gl=GB&ceid=GB:en", path = "/feed?url=" + encodeURIComponent(gn);
+  gnBusy = false;
+  let before = asked.length;
+  assert.equal((await call(path)).status, 200);
+  assert.equal(asked.length, before + 1, "asked Google once");
+  before = asked.length;
+  assert.equal((await call(path)).status, 200);
+  assert.equal(asked.length, before, "second time from the copy");
+  // Google refuses and the copy is older than 10 minutes: still answered from the copy
+  for (const [k, v] of edge) if (k.includes("gn%3A")){ const t = JSON.parse(await v.clone().text()); t.at -= 20 * 60000; edge.set(k, new Response(JSON.stringify(t))); }
+  gnBusy = true;
+  const r = await call(path); assert.equal(r.status, 200); assert.match(await r.text(), /Good Food/);
+  // A feed Google refuses before there's any copy: a plain "busy" answer
+  const r2 = await call("/feed?url=" + encodeURIComponent(gn.replace("Test", "Other")));
+  assert.equal(r2.status, 503); assert.match((await r2.json()).error, /Google News is busy/);
+  gnBusy = false;
+});
+
+test("adult block list: built-in servers, owner can add and remove", async () => {
+  let j = await (await call("/blocklist")).json();
+  assert.ok(j.servers.includes("baraag.net"));
+  assert.equal((await admin({action: "block", value: "@someone@adult.example"})).ok, true);
+  assert.equal((await admin({action: "block", value: "lewd.example"})).ok, true);
+  assert.equal((await admin({action: "block", value: "not an address"})).status, 400);
+  assert.equal((await admin({action: "block", value: "x.example"}, "wrong")).status, 403);
+  j = await (await call("/blocklist")).json();
+  assert.ok(j.accounts.includes("someone@adult.example") && j.servers.includes("lewd.example"));
+  await admin({action: "unblock", value: "lewd.example"});
+  j = await (await call("/blocklist")).json();
+  assert.ok(!j.servers.includes("lewd.example"));
 });

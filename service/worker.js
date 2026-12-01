@@ -364,7 +364,7 @@ function videosFrom(t){
 async function handle(req, url, origin, env, ctx){
   const p = url.pathname.replace(/\/+$/, "") || "/";
   // Says which settings are present (never their values), so set-up can be checked from a browser
-  if (p === "/health") return json(origin, {ok: true, version: "2026-11-25b", youtubeApi: !!(env && env.YT_API_KEY), sharedStore: !!(env && env.YF_CACHE),
+  if (p === "/health") return json(origin, {ok: true, version: "2026-12-01", youtubeApi: !!(env && env.YT_API_KEY), sharedStore: !!(env && env.YF_CACHE),
     pushSigning: !!(env && env.WEBSUB_SECRET), ownerKey: !!(env && env.ADMIN_KEY), rateLimiter: !!(env && env.LIMITER), communityMin: Number(env && env.COMMUNITY_MIN) || COMMUNITY_MIN});
 
   if (p === "/youtube/latest"){
@@ -441,8 +441,22 @@ async function handle(req, url, origin, env, ctx){
     // used for this one request and never stored, cached (every reply is no-store) or logged
     if (looksPrivate(target) && url.searchParams.get("private") !== "1") return fail(origin, 403, "Private feeds work in the YourFeed app. On the website, allow it when you add the feed");
     const isReddit = /(^|\.)reddit\.com$/.test(target.hostname);
+    // Google News refuses busy shared addresses (Cloudflare's London machines got 503/429, 1 Dec 2026). Its feeds
+    // are the same for everyone and hold nothing personal, so each location keeps a copy: used as it is for 10 min,
+    // and when Google refuses, served up to 6 h old rather than an error
+    const isGNews = target.hostname === "news.google.com";
+    let gnCopy = null;
+    if (isGNews){
+      try{ gnCopy = JSON.parse(await edgeGet("gn:" + target.href) || "null"); }catch{}
+      if (gnCopy && Date.now() - gnCopy.at < 10 * 60000) return new Response(gnCopy.text, {headers: headers(origin, "text/plain; charset=utf-8")});
+    }
     // Feeds that list every episode ever can be far over the cap: keep the first part, newest episodes first
     const r = await fetchCapped(target.href, {ua: isReddit ? UA_FEEDS : UA_BROWSER, partial: true});
+    if (isGNews && (!r.ok || !looksLikeFeed(r.text))){
+      if (gnCopy) return new Response(gnCopy.text, {headers: headers(origin, "text/plain; charset=utf-8")});
+      return fail(origin, 503, "Google News is busy right now. Try again in a few minutes");
+    }
+    if (isGNews) await edgePut("gn:" + target.href, JSON.stringify({at: Date.now(), text: r.cut ? wholeFeed(r.text) : r.text}), 6 * 3600);
     if (!r.ok) return fail(origin, 502, "The site answered with error " + r.status);
     if (!looksLikeFeed(r.text)) return fail(origin, 422, blocked(r.text) ? "Blocked by the site's bot protection" : "That address isn't a feed");
     return new Response(r.cut ? wholeFeed(r.text) : r.text, {headers: headers(origin, "text/plain; charset=utf-8")});
@@ -498,13 +512,33 @@ async function handle(req, url, origin, env, ctx){
     const idx = (await kvGet(env, "cm:index")) || [];
     return sendJson(origin, JSON.stringify({sites: idx}), {"Cache-Control": "public, max-age=3600"});
   }
+  // Adult content block list for social sources (Mastodon/Lemmy/PeerTube servers and single accounts). Built-in
+  // servers plus any the owner adds; phones fetch it once a day. Nothing about the person is involved.
+  if (p === "/blocklist"){
+    const extra = (await kvGet(env, "bl:list")) || {servers: [], accounts: []};
+    return json(origin, {servers: [...new Set([...BLOCK_SERVERS, ...(extra.servers || [])])], accounts: extra.accounts || []});
+  }
   // Owner only: Authorization: Bearer <ADMIN_KEY>. {action: "pending" | "approve" | "deny" | "remove", domain}
+  // or {action: "block" | "unblock", value: "server.example" | "@user@server.example"} for the adult block list
   if (p === "/community/admin"){
     if (req.method !== "POST") return fail(origin, 405, "POST only");
     if (!env.ADMIN_KEY) return fail(origin, 501, "ADMIN_KEY isn't set up on this service");
     if (await overLimit(env, req.headers.get("CF-Connecting-IP") || "?", "admin", 20)) return fail(origin, 429, "Too many tries, wait a minute");
     if (!sameText((req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, ""), env.ADMIN_KEY)) return fail(origin, 403, "Wrong owner key");
     const body = (await readJson(req)) || {};
+    if (body.action === "block" || body.action === "unblock" || body.action === "blocklist"){
+      const bl = (await kvGet(env, "bl:list")) || {servers: [], accounts: []};
+      if (body.action === "blocklist") return json(origin, bl);
+      const v = String(body.value || "").trim().toLowerCase().replace(/^https?:\/\//, "").replace(/\/.*$/, "");
+      const acct = /^@?[a-z0-9_.-]+@[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(v) ? v.replace(/^@/, "") : null;
+      const server = !acct && /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(v) ? v : null;
+      if (!acct && !server) return fail(origin, 400, "Give a server (example.social) or an account (@name@example.social)");
+      const key = acct ? "accounts" : "servers", val = acct || server;
+      const list = (bl[key] || []).filter(x => x !== val);
+      if (body.action === "block") list.push(val);
+      await kvPut(env, "bl:list", {...bl, [key]: list.slice(-5000)}, 3650 * 86400);
+      return json(origin, {ok: true});
+    }
     const pend = (await kvGet(env, "cm:pending")) || [], idx = (await kvGet(env, "cm:index")) || [], deny = (await kvGet(env, "cm:deny")) || [];
     if (body.action === "pending"){
       const rows = [];
@@ -528,6 +562,8 @@ async function handle(req, url, origin, env, ctx){
   }
   return handleRest(req, url, origin, env, ctx);
 }
+// Servers that exist for adult content or are known for illegal material (most of the fediverse blocks them)
+const BLOCK_SERVERS = ["baraag.net", "pawoo.net"];
 const COMMUNITY_MIN = 3;           // different people before a site is shared (raise at launch, e.g. 10, or set COMMUNITY_MIN)
 const COMMUNITY_SKIP = /(^|\.)(google|youtube|youtu|reddit|bsky|bluesky|mastodon|threads|instagram|facebook|tiktok|x|twitter|patreon|supercast|substack|apple|spotify|localhost)\.[a-z.]+$/;
 function communityDomain(raw){
