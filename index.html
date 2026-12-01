@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="YourFeed">
@@ -14,6 +14,8 @@
 <title>YourFeed</title>
 <!-- Reader view is switched off (READER_ENABLED in the script). It needs an article-extraction library, served from this site, before it can be turned back on. -->
 <style>
+/* No double-tap zoom (1 Dec 2026: the website doesn't zoom, like the app) */
+html{touch-action:manipulation}
 /* Fonts ship with the app (fonts/, SIL Open Font License): no font requests to Google or anyone else */
 @font-face{font-family:"Anton";font-style:normal;font-weight:400;font-display:swap;src:url(fonts/anton-latin-400-normal.woff) format("woff")}
 @font-face{font-family:"Space Mono";font-style:normal;font-weight:400;font-display:swap;src:url(fonts/space-mono-latin-400-normal.woff) format("woff")}
@@ -1666,6 +1668,13 @@ body.has-mini .article-page.og-ep .dlg{padding-bottom:0}
 <script>
 (() => {
 "use strict";
+// The website doesn't zoom, like the app (1 Dec 2026). The viewport tag covers Android and stops iPhones zooming
+// into text boxes, but iPhone Safari ignores user-scalable=no for pinching, so block its pinch gestures here.
+if (!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform())){
+  const stop = e => e.preventDefault();
+  ["gesturestart", "gesturechange", "gestureend"].forEach(t => document.addEventListener(t, stop, {passive: false}));
+  document.addEventListener("touchmove", e => { if (e.touches && e.touches.length > 1) e.preventDefault(); }, {passive: false});
+}
 // Convention: an empty `catch{}` means the failure is expected and harmless, and the code carries on:
 // storage full or blocked, an address that doesn't parse, an optional phone feature that isn't there,
 // a media call the browser refuses, or one of several routes failing while the next is tried. Real
