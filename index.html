@@ -4985,10 +4985,14 @@ const inflight = new Set();
 // Only while the app is on screen: being swiped away or closed in the background isn't a crash
 const saveInflight = () => { try{ if (document.hidden || !inflight.size) localStorage.removeItem("yf.inflight"); else localStorage.setItem("yf.inflight", JSON.stringify([...inflight])); }catch{} };
 document.addEventListener("visibilitychange", saveInflight);
+// An Android-side crash (noted by MainActivity, e.g. the offline podcast-artwork bug of 29 Nov 2026) isn't caused by
+// the feeds that happened to be loading, so they aren't blamed for it (1 Dec 2026: Retro Game Corps was paused for days)
+let nativeCrash = "";
 function crashCheck(){
+  try{ nativeCrash = (window.YFNative && window.YFNative.takeCrash && window.YFNative.takeCrash()) || ""; }catch{}
   let left = []; try{ left = JSON.parse(localStorage.getItem("yf.inflight") || "[]"); }catch{}
   try{ localStorage.removeItem("yf.inflight"); }catch{}
-  if (!left.length) return;
+  if (!left.length || nativeCrash) return;
   const paused = [];
   left.forEach(id => { const f = feedById(id); if (!f) return; f.crashes = (f.crashes || 0) + 1; if (f.crashes >= 2 && !f.crashPaused){ f.crashPaused = true; f.error = "YourFeed closed while loading this, so it's paused. Tap Check to try again."; paused.push(f.title); } });
   save();
@@ -5053,10 +5057,13 @@ async function healFeed(f){
 function plainTrouble(f){
   const e = f.error || "", since = f.lastOk || f.lastFetched;
   const day = since ? (Date.now() - since < 6 * 86400000 ? new Date(since).toLocaleDateString(undefined, {weekday: "long"}) : new Date(since).toLocaleDateString(undefined, {day: "numeric", month: "short"})) : "";
+  if (f.crashPaused) return "Paused: YourFeed closed while this was loading. Tap Check now to start it again.";
   if (/isn't an RSS|isn't a feed|web page, not a feed|Didn't send a feed/i.test(e)) return "This link isn't a feed any more.";
   if (/error 41?0\b|error 404/i.test(e) && !ytChannelOf(f.url)) return "The feed seems to have moved or closed.";
   if (/bot protection|error 403/i.test(e)) return "The site is blocking feed readers" + (day ? `. Last update ${day}.` : ".");
-  return day ? `Hasn't updated since ${day}.` : "Hasn't updated yet.";
+  // It's our checks that are failing, not (necessarily) the source that's gone quiet: say so (1 Dec 2026)
+  if (/couldn't connect|failed to fetch|timed out|network/i.test(e)) return day ? `YourFeed couldn't reach it since ${day}.` : "YourFeed couldn't reach it yet.";
+  return day ? `YourFeed couldn't check it since ${day}.` : "YourFeed couldn't check it yet.";
 }
 // Check one source straight away, whatever its schedule
 async function refreshOne(f){
@@ -7715,6 +7722,9 @@ const MIGRATIONS = [
   // (stories aren't loaded yet, so which feeds are podcasts isn't known: the old choice is kept as yf.startAtOld and
   // used by `startPoint` for any podcast whose own starting point hasn't been set)
   [4, null, () => { const g = store.get("yf.startAt", 0); if (g) store.set("yf.startAtOld", g); try{ localStorage.removeItem("yf.startAt"); }catch{} }],
+  // Dec 2026: sources paused by the crash guard before 0.2.101 were blamed for the offline podcast-artwork crash
+  // (an Android-side bug, not theirs): start them again
+  [5, null, () => state.feeds.forEach(f => { if (f.crashPaused){ f.crashPaused = false; f.crashes = 0; f.error = null; f.fails = 0; delete f.failingSince; } })],
 ];
 function runMigrations(){
   const done = store.get("yf.migrated", 0); let changed = false;
@@ -7763,7 +7773,7 @@ safely("Downloads", initDownloads);
 safely("Crash check", crashCheck);
 // The Android side of the app crashed last time: Android closed it, so say so now and keep the details
 safely("Crash note", () => {
-  const c = window.YFNative && window.YFNative.takeCrash && window.YFNative.takeCrash();
+  const c = nativeCrash;   // read by crashCheck
   if (c){ logError("App crashed: " + c); setTimeout(() => toast("YOURFEED CLOSED UNEXPECTEDLY · DETAILS IN SOURCE HEALTH REPORT"), 1500); }
 });
 // Android stopped the page (usually to free memory) and the app restarted it: say so, and keep a note

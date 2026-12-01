@@ -105,3 +105,15 @@ def test_remove_something_just_added(app):
     p.locator("#addFolder .fnote-rm").click()     # the note's Remove
     assert feeds() == 0
     assert a.errors == []
+
+def test_crash_paused_sources_are_released_once(app):
+    # Sources the crash guard paused before 0.2.101 (blamed for the podcast-artwork crash) start again
+    import json
+    feeds = [dict(f) for f in fx.INIT]
+    feeds[0].update(crashPaused=True, crashes=2, error="YourFeed closed while loading this, so it's paused.")
+    a = app(feeds=feeds, storage={"yf.migrated": "4"}); p = a.page
+    p.locator("article.card:not(.skel)").first.wait_for(timeout=10000)
+    p.wait_for_function("localStorage.getItem('yf.migrated') === '5'", timeout=10000)
+    f0 = p.evaluate("JSON.parse(localStorage.getItem('tl.feeds'))[0]")
+    assert not f0.get("crashPaused") and not f0.get("error"), f0
+    assert a.errors == []
