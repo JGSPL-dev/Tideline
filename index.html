@@ -5681,7 +5681,10 @@ function showFolderNote(feed){
   row.append(el("span", null, feed.folder ? `Added to ${feed.folder}` : "Added to Uncategorised"));
   const ch = el("button", "linkbtn", feed.folder ? "Change" : "Choose a folder"); ch.type = "button";
   ch.onclick = () => showFolderPrompt(feed);
-  row.append(ch); box.append(row);
+  // Added the wrong thing: take it straight off again (1 Dec 2026)
+  const rm = el("button", "linkbtn fnote-rm", "Remove"); rm.type = "button";
+  rm.onclick = () => { const f = feedById(feed.id); if (f) removeFeed(f); box.hidden = true; toast("REMOVED"); if (search.q) renderTopResults(); };
+  row.append(ch, rm); box.append(row);
 }
 // Picking a folder by hand
 function showFolderPrompt(feed){
@@ -6416,14 +6419,33 @@ function resultEl(r, showKind){
     const b = el("button", "btn", "No feed"); b.type = "button"; b.disabled = true; b.title = "This site doesn't offer a feed";
     li.append(ic, info, b); return li;
   }
-  const already = !r.yt && state.feeds.some(f => f.url === r.url) || (r.yt && r.id && state.feeds.some(f => f.url.endsWith("channel_id=" + r.id)));
-  const b = el("button", "btn" + (already ? "" : " primary"), already ? "Following" : "Add"); b.type = "button"; b.disabled = already;
+  // Add / Added / Following. Added wrong thing? Tap ADDED to take it straight off again (1 Dec 2026); a feed you
+  // already followed asks first (FOLLOWING → REMOVE? → gone), so an old one can't go by a stray tap
+  const mine = () => state.feeds.find(f => (!r.yt && f.url === r.url) || (r.yt && r.id && f.url.endsWith("channel_id=" + r.id)));
+  const b = el("button", "btn"); b.type = "button";
+  let added = null, armed = 0;
+  const show = () => {
+    const f = mine();
+    b.disabled = false; b.classList.toggle("primary", !f); b.classList.remove("danger");
+    b.textContent = !f ? "Add" : added === f.id ? "Added" : "Following";
+    b.setAttribute("aria-label", !f ? "Add " + r.title : (added === f.id ? "Added. Tap to remove " : "Following. Tap twice to remove ") + (f.title || r.title));
+  };
+  show();
   b.onclick = async () => {
+    const f = mine();
+    if (f){
+      if (added !== f.id && !armed){
+        armed = setTimeout(() => { armed = 0; show(); }, 3000);
+        b.textContent = "Remove?"; b.classList.add("danger"); return;
+      }
+      clearTimeout(armed); armed = 0; added = null;
+      removeFeed(f); $("#addFolder").hidden = true; toast("REMOVED"); show(); return;
+    }
     b.disabled = true; b.textContent = "Adding…";
     li.querySelector(".rerr")?.remove();
     try{
       const {feed, count} = await addFeed(r.yt && r.id ? r.id : r.url, !r.yt, r.kind);
-      b.textContent = "Added"; b.classList.remove("primary");
+      added = feed.id; show();
       setMsg(`Added ${feed.title} with ${storyCount(count)}.`);
     }catch(err){
       b.disabled = false; b.textContent = "Try again";

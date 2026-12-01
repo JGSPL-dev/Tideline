@@ -88,3 +88,20 @@ def test_see_all_results_stays_in_the_add_screen(app):
     assert any(h.upper().startswith("ARTICLES") for h in heads), heads
     p.screenshot(path="/tmp/seeall.png")
     assert a.errors == []
+
+def test_remove_something_just_added(app):
+    # Added the wrong thing: ADDED takes it straight off again; the "Added to …" note has Remove too
+    def bbc(r): return r.fulfill(body=fx.rss("BBC Sport - Football", [fx.item("Match report", "https://www.bbc.co.uk/sport/1", 1)]), headers={"access-control-allow-origin": "*"})
+    a = app(feeds=[], routes={"https://feeds.bbci.co.uk/**": bbc}); p = a.page
+    a.open_add(); p.fill("#addInput", "bbc sport football"); p.click("#addBtn")
+    row = p.locator("#searchResults li", has_text="BBC Sport").first; row.wait_for(timeout=10000)
+    btn = row.locator("button.btn").last
+    feeds = lambda: len(p.evaluate("JSON.parse(localStorage.getItem('tl.feeds'))"))
+    btn.click(); p.wait_for_function("document.querySelector('#addMsg').textContent.startsWith('Added')", timeout=10000)
+    assert btn.inner_text().upper() == "ADDED" and feeds() == 1
+    btn.click()                                   # one tap: gone, and the button offers Add again
+    assert feeds() == 0 and btn.inner_text().upper() == "ADD"
+    btn.click(); p.wait_for_function("document.querySelector('#addMsg').textContent.startsWith('Added')", timeout=10000)
+    p.locator("#addFolder .fnote-rm").click()     # the note's Remove
+    assert feeds() == 0
+    assert a.errors == []
