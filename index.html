@@ -2284,7 +2284,34 @@ function notFeedReason(t){
   return "Didn't send a feed";
 }
 const ROUTE_NAMES = {ytapi: "YourFeed service (shared copy)", ytfeed: "YouTube feed", ytplaylist: "YouTube uploads feed", ytpage: "YouTube channel page", phone: "Reddit RSS, from your phone", reddit: "Reddit, from this device", direct: IS_APP ? "Direct from your phone" : "Direct from this browser", service: "YourFeed service"};
+// Google News topics and searches have a stand-in: Bing News, read with the same words (1 Dec 2026). Used while Google
+// is refusing (the app's cooling-off, the website's "busy") or when a topic comes back empty. Bing's terms allow its
+// feeds in a feed reader for personal, non-commercial use: fine for testing, needs Microsoft's permission for a
+// commercial launch.
+function bingFor(gnUrl, feed){
+  try{
+    const u = new URL(gnUrl); if (u.hostname !== "news.google.com") return null;
+    let q = (newsQuery(gnUrl) || {}).q;
+    if (!q){ const name = String(feed && feed.title || "").replace(/^g\//i, "").trim(); if (!name) return null; q = `"${name}"`; }   // a topic page: its name
+    const mkt = /^US/i.test(u.searchParams.get("ceid") || "") ? "en-US" : "en-GB";
+    return `https://www.bing.com/news/search?q=${encodeURIComponent(q)}&format=rss&mkt=${mkt}`;
+  }catch{ return null; }
+}
+// Bing's story links go through its click counter; the publisher's link is inside
+function bingLink(l){ try{ const u = new URL(l); if (!/(^|\.)bing\.com$/.test(u.hostname)) return ""; return safeUrl(u.searchParams.get("url") || "") || ""; }catch{ return ""; } }
 async function loadOneFeed(url, feed, logOut){
+  const bing = feed && isGN(url) ? bingFor(url, feed) : null;
+  if (bing && gnCooling()){ const r = await loadOneFeedFrom(bing, feed, logOut); r.via = "bing"; return r; }
+  try{
+    const r = await loadOneFeedFrom(url, feed, logOut);
+    if (bing && !r.unchanged && !r.items.length) throw new Error("The feed has no stories");
+    return r;
+  }catch(e){
+    if (!bing || !(GN_REFUSED.test(e.message || "") || /no stories|busy/i.test(e.message || ""))) throw e;
+    try{ const r = await loadOneFeedFrom(bing, feed, logOut); r.via = "bing"; return r; }catch{ throw e; }
+  }
+}
+async function loadOneFeedFrom(url, feed, logOut){
   // Direct from the publisher, and the YourFeed service (in the app only if direct fails).
   // What each route said is kept on the feed (feed.routes) so the menu can show why a source isn't updating.
   const log = {};
@@ -2592,6 +2619,17 @@ function parseFeed(xml, feed){
     icon = (it && attr(it, "href")) || txt(kid(kid(ch, "image") || ch, "url")) || "";
     site = txt(kid(ch, "link"));
     items = newestOf(deep(root, "item"), e => Date.parse(txt(kid(e, "pubdate")) || txt(kid(e, "dc:date"))), KEEP_PARSE).map(e => withTags(rssItem(e, feed), kids(e, "category").map(txt)));
+    // Bing News (a stand-in for Google News topics, 1 Dec 2026): the publisher's own link instead of Bing's click
+    // address, its name after the headline (as Google's are), and Bing's picture of the story
+    if (/^https?:\/\/(www\.)?bing\.com\/news\//.test(site)){
+      const els = deep(root, "item");
+      items.forEach((it, n) => {
+        const e = els.find(x => txt(kid(x, "title")) && htmlToText(txt(kid(x, "title"))) === it.title) || els[n];
+        const real = bingLink(it.link); if (real){ it.link = real; if (feed) it.id = feed.id + "|" + real; }
+        const src = e ? txt(deep(e, "news:source")[0]) : ""; if (src && !it.title.endsWith(" - " + src)) it.title += " - " + src;
+        const im = e ? txt(deep(e, "news:image")[0]) : ""; if (im && !it.image) it.image = safeUrl(im) || "";
+      });
+    }
   } else if (rn === "urlset"){
     // News sitemap: <url><loc> + <news:news> (title, date, publication) + <image:image>
     const only = ((feed && feed.url || "").match(/#only=([^&]+)/) || [])[1];
@@ -4957,7 +4995,7 @@ function everyMin(f){
 }
 function nextCheck(f){
   if (ytChannelOf(f.url) && ytCooling()) return Math.max(store.get("yf.ytCoolUntil", 0), f.lastFetched ? 0 : 0);
-  if (isGN(f.url) && gnCooling()) return store.get("yf.gnCoolUntil", 0);
+  if (isGN(f.url) && gnCooling() && !bingFor(f.url, f)) return store.get("yf.gnCoolUntil", 0);   // topics: Bing answers meanwhile
   if (!f.lastFetched) return 0;
   if (f.error){                                             // failed: try again after 5, 10, 20… minutes, at most an hour
     const wait = Math.min(60, 5 * 2 ** Math.min(4, (f.fails || 1) - 1));
@@ -5019,7 +5057,7 @@ async function fetchFeedNow(f){
     f.everyMin = p.everyMin || null;
     if (!f.folder && !f.folderSet && !f.autoCat && p.items.length){ f.autoCat = true; const c = categorise(f, p.items); if (c){ f.folder = makeFolder(c); } }
     if (p.items.length) f.audio = isPodcastFeed(p.items);
-    if (isGN(f.url)) gnAnswered();
+    if (isGN(f.url) && p.via !== "bing") gnAnswered();
     return p.items;
   }catch(e){
     if (f.crashPaused) return null;
@@ -5105,7 +5143,7 @@ async function refreshAllInner(force){
   due = due.filter(f => !isYT(f)).concat(ytNow);
   // Google News: none while it's limiting us, and at most 20 per round (oldest first; the rest follow next round)
   const gnDue = due.filter(f => isGN(f.url)).sort((a, b) => (a.lastFetched || 0) - (b.lastFetched || 0));
-  const gnNow = gnCooling() ? [] : gnDue.slice(0, 20);
+  const gnNow = gnCooling() ? gnDue.filter(f => bingFor(f.url, f)).slice(0, 20) : gnDue.slice(0, 20);
   due = due.filter(f => !isGN(f.url)).concat(gnNow);
   if (!due.length){ state.note = "upToDate"; renderStatus(); return; }
   state.note = "";
