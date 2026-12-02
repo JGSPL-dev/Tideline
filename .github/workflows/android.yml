@@ -19,6 +19,26 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+      # Maven Central sometimes refuses GitHub's machines (429, Dec 2026): keep Gradle's downloads between builds,
+      # and fetch through Google's official Maven Central mirror first (Maven Central itself stays as the fallback)
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('app/package.json', 'app/plugins/**/build.gradle') }}
+          restore-keys: gradle-${{ runner.os }}-
+      - name: Maven mirror
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cat > ~/.gradle/init.d/mirror.gradle <<'GRADLE'
+          def mirror = { repos -> repos.maven { name = "GoogleMavenCentralMirror"; url = "https://maven-central.storage-download.googleapis.com/maven2/" } }
+          settingsEvaluated { settings -> settings.pluginManagement.repositories { mirror(delegate) } }
+          allprojects {
+            buildscript { repositories { mirror(delegate) } }
+            repositories { mirror(delegate) }
+          }
+          GRADLE
       - name: Signing key (private release key from Actions secrets)
         env:
           KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
