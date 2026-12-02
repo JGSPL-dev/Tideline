@@ -117,3 +117,28 @@ def test_crash_paused_sources_are_released_once(app):
     f0 = p.evaluate("JSON.parse(localStorage.getItem('tl.feeds'))[0]")
     assert not f0.get("crashPaused") and not f0.get("error"), f0
     assert a.errors == []
+
+def test_hide_publisher_and_category_from_main_feed(app):
+    # Eye buttons in the FEEDS panel hide a publisher or a whole category from the main feed only
+    a = app(); p = a.page
+    p.locator("article.card:not(.skel)").first.wait_for(timeout=10000)
+    news = lambda: "news story 0" in p.text_content("#list").lower()
+    assert news()
+    p.click("#filterBtn")
+    while p.locator('.ogf-cathead[aria-expanded="false"]').count():
+        p.locator('.ogf-cathead[aria-expanded="false"]').first.click()
+    row = p.locator(".ogf-feed", has_text="Example News")
+    row.locator(".ogf-eye").click()
+    assert "hidden from your feed" in row.inner_text().lower()
+    assert not news(), "hidden from the main feed"
+    row.locator(".ogf-pick").click()                 # picking it still shows it
+    assert news()
+    p.locator(".ogf-feed", has_text="Example News").locator(".ogf-pick").click()   # back to everything
+    p.locator(".ogf-feed", has_text="Example News").locator(".ogf-eye").click()    # show it again
+    assert news()
+    # A whole category
+    cat = p.locator(".ogf-cat", has=p.locator(".ogf-feed", has_text="Example News"))
+    cat.locator(".ogf-catrow .ogf-eye").click()
+    assert not news() and "hidden from your feed" in cat.inner_text().lower()
+    p.screenshot(path="/tmp/hide.png")
+    assert a.errors == []

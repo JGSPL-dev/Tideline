@@ -891,6 +891,15 @@ button.og-src{display:block;width:100%;text-align:left;background:none;border:0;
 .ogf-feed.on .ogf-kind{background:var(--og-paper);color:#000}
 .ogf-fsub{font:700 10px var(--og-mono);text-transform:uppercase;opacity:.75}
 .ogf-fsub.bad{color:#C2160A;opacity:1}
+.ogf-catrow{display:flex;align-items:center}
+.ogf-catrow .ogf-cathead{flex:1;min-width:0}
+.ogf-eye{flex:none;width:40px;height:40px;display:grid;place-items:center;margin:0 2px;border:2px solid #000;border-radius:0;background:none;color:#000;cursor:pointer;padding:0}
+.ogf-eye svg{width:20px;height:20px}
+.ogf-eye.off{background:#000;color:var(--og-paper)}
+.ogf-feed .ogf-eye{align-self:center}
+.ogf-feed.on .ogf-eye{border-color:var(--og-paper);color:var(--og-paper)}
+.ogf-cat.hid .ogf-catname,.ogf-feed.hid .ogf-fname,.ogf-feed.hid .sicon{opacity:.45}
+.ogf-hidnote{margin:0 4px 8px;font:700 10px var(--og-mono);text-transform:uppercase}
 .ogf-edit{flex:none;min-width:56px;border:0;background:none;color:inherit;font:700 12px var(--og-mono);text-transform:uppercase;text-decoration:underline;cursor:pointer}
 /* menu screens: add, edit, settings */
 .og-mtitle{display:none}
@@ -3035,9 +3044,13 @@ function groupList(mode = state.organise){
   if (loose.length) out.push([UNSORTED, loose]);
   return out;
 }
+// Hidden from the main feed (FEEDS panel eye buttons, 2 Dec 2026): a publisher (f.hideMain) or a whole category
+// (yf.hiddenCats). Still checked, and still shown when that feed or category is picked.
+const hiddenCats = () => new Set(store.get("yf.hiddenCats", []));
+const isHiddenMain = (f, cats = hiddenCats()) => !!f && (!!f.hideMain || cats.has(folderOf(f)));
 function sourceMatch(feedId){
   const s = view.source;
-  if (s === "all") return true;
+  if (s === "all"){ const f = feedById(feedId); return !isHiddenMain(f, sourceMatch.cats || (sourceMatch.cats = hiddenCats())); }
   const f = feedById(feedId); if (!f) return false;
   if (s.startsWith("feed:")) return f.id === s.slice(5);
   if (s.startsWith("folder:")) return folderOf(f) === s.slice(7);
@@ -4415,6 +4428,15 @@ function renderOgFilter(first){
     const since = new Date().setHours(0, 0, 0, 0);
     const todayN = new Map(), newest = new Map();
     state.items.forEach(i => { newest.set(i.feedId, Math.max(newest.get(i.feedId) || 0, i.date || 0)); if ((i.date || 0) >= since && isNew(i)) todayN.set(i.feedId, (todayN.get(i.feedId) || 0) + 1); });
+    // Eye buttons: hide a category or a publisher from the main feed (2 Dec 2026)
+    const cats = hiddenCats();
+    const eye = (hidden, label, flip) => {
+      const b = el("button", "ogf-eye" + (hidden ? " off" : "")); b.type = "button"; b.setAttribute("aria-pressed", String(hidden));
+      b.setAttribute("aria-label", (hidden ? "Show " : "Hide ") + label + (hidden ? " in your feed" : " from your feed"));
+      b.innerHTML = hidden ? ICONS.eyeOff : ICONS.eye;
+      b.onclick = e => { e.stopPropagation(); flip(); sourceMatch.cats = null; baseItems.memo = null; toast(hidden ? "SHOWING IN YOUR FEED" : "HIDDEN FROM YOUR FEED"); renderList(); renderOgFilter(); };
+      return b;
+    };
     const groups = new Map(), folderN = new Map();
     state.feeds.forEach(f => folderN.set(folderOf(f), (folderN.get(folderOf(f)) || 0) + 1));
     shown.forEach(f => { const g = folderOf(f); if (!groups.has(g)) groups.set(g, []); groups.get(g).push(f); });
@@ -4427,7 +4449,8 @@ function renderOgFilter(first){
       // Filtered by type: categories start open (tap to fold); otherwise as the person left them
       const shut = state.ogShutCats || (state.ogShutCats = new Set());
       const isOpen = ft === "all" ? open.has(g) : !shut.has(g), fresh = fs.some(f => todayN.get(f.id)), bad = fs.some(isTroubled);
-      const cat = el("div", "ogf-cat");
+      const catHidden = cats.has(g);
+      const cat = el("div", "ogf-cat" + (catHidden ? " hid" : ""));
       const h = el("button", "ogf-cathead"); h.type = "button"; h.setAttribute("aria-expanded", String(isOpen));
       const nm = el("span", "ogf-catname", g);
       if (fresh){ const d = el("span", "ogf-dot", ""); d.setAttribute("aria-label", "new today"); nm.append(d); }
@@ -4435,7 +4458,10 @@ function renderOgFilter(first){
       if (view.source === "folder:" + g || (selFeed && folderOf(selFeed) === g)) h.classList.add("on");
       h.append(nm, el("span", "ogf-n", String(fs.length)), el("span", "ogf-chev", isOpen ? "−" : "+"));
       h.onclick = () => { if (ft !== "all") isOpen ? shut.add(g) : shut.delete(g); else isOpen ? open.delete(g) : open.add(g); renderOgFilter(); };
-      cat.append(h);
+      const hrow = el("div", "ogf-catrow");
+      hrow.append(h, eye(catHidden, g, () => { const c = hiddenCats(); c.has(g) ? c.delete(g) : c.add(g); store.set("yf.hiddenCats", [...c]); }));
+      cat.append(hrow);
+      if (catHidden) cat.append(el("p", "ogf-hidnote", "Hidden from your feed · pick it here to read it"));
       if (isOpen){
         const allOn = view.source === "folder:" + g;
         const all = el("button", "ogf-all"); all.type = "button"; all.setAttribute("aria-pressed", String(allOn));
@@ -4444,11 +4470,12 @@ function renderOgFilter(first){
         cat.append(all);
         fs.forEach(f => {
           const on = view.source === "feed:" + f.id;
-          const row = el("div", "ogf-feed" + (on ? " on" : ""));
+          const row = el("div", "ogf-feed" + (on ? " on" : "") + (isHiddenMain(f, cats) ? " hid" : ""));
           const pick = el("button", "ogf-pick"); pick.type = "button"; pick.setAttribute("aria-pressed", String(on));
           let sub;
           if (on) sub = "Only this feed";
           else if (f.paused) sub = "Paused";
+          else if (f.hideMain) sub = "Hidden from your feed";
           else if (isTroubled(f)) sub = "Not working · edit for why";
           else { const n = todayN.get(f.id) || 0, last = newest.get(f.id); sub = [n ? `${n} new today` : "", last ? ago(last) : "Nothing yet"].filter(Boolean).join(" · "); }
           // What kind of feed, in the same words as WHAT KIND (READ / TOPICS / WATCH / LISTEN / TALK)
@@ -4459,7 +4486,8 @@ function renderOgFilter(first){
           pick.onclick = () => ogFilterSet("source", on ? "all" : "feed:" + f.id);
           const ed = el("button", "ogf-edit", "Edit"); ed.type = "button"; ed.setAttribute("aria-label", `Edit ${f.title || "feed"}`);
           ed.onclick = () => { openMenu("edit"); setTimeout(() => openEdit(f.id), 60); };
-          row.append(pick, ed); cat.append(row);
+          // A publisher in a hidden category is already hidden: its own eye only shows once the category is shown
+          row.append(pick, ...(catHidden ? [] : [eye(!!f.hideMain, f.title || "this feed", () => { f.hideMain ? delete f.hideMain : (f.hideMain = true); save(); })]), ed); cat.append(row);
         });
       }
       fsx.append(cat);
@@ -6815,6 +6843,8 @@ const ICONS = {
   pause: '<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" fill="currentColor"/></svg>',
   back: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/><text x="12" y="15.5" text-anchor="middle" font-size="7.5" font-weight="700" fill="currentColor" stroke="none">15</text></svg>',
   fwd: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/><text x="12" y="15.5" text-anchor="middle" font-size="7.5" font-weight="700" fill="currentColor" stroke="none">30</text></svg>',
+  eye: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
+  eyeOff: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l18 18"/><path d="M10.6 5.1A10.8 10.8 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.1M6.6 6.6C3.8 8.4 2 12 2 12s3.6 7 10 7a10.4 10.4 0 0 0 5.4-1.5"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>',
   close: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>'
 };
 function savePos(){

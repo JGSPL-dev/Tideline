@@ -46,8 +46,8 @@ jobs:
           mkdir -p www
           cp ../index.html ../catalogue.js ../icon.svg ../icon-192.png ../icon-512.png ../apple-touch-icon.png ../manifest.webmanifest www/
           cp -r ../fonts www/
-          sed -i "s|__APP_BUILD__|0.2.${{ github.run_number }} · $(date -u +'%-d %b %Y %H:%M') UTC · ${GITHUB_SHA::7}|" www/index.html
-          grep -q "0.2.${{ github.run_number }}" www/index.html
+          sed -i "s|__APP_BUILD__|0.3.${{ github.run_number }} · $(date -u +'%-d %b %Y %H:%M') UTC · ${GITHUB_SHA::7}|" www/index.html
+          grep -q "0.3.${{ github.run_number }}" www/index.html
           npx cap add android
           # Google Play: new apps and updates must target Android 16 (API 36) from 31 Aug 2026.
           # Capacitor 7 sets 35, so raise compile and target SDK (and tell the Gradle plugin 36 is fine)
@@ -58,7 +58,7 @@ jobs:
           cp -r res/* android/app/src/main/res/
           # Full-screen video inside the app (rotates to landscape)
           cp native/MainActivity.java android/app/src/main/java/uk/co/appsforus/yourfeed/MainActivity.java
-          sed -i "s/versionCode 1$/versionCode $((100 + ${{ github.run_number }}))/; s/versionName \"1.0\"/versionName \"0.2.${{ github.run_number }}\"/" android/app/build.gradle
+          sed -i "s/versionCode 1$/versionCode $((100 + ${{ github.run_number }}))/; s/versionName \"1.0\"/versionName \"0.3.${{ github.run_number }}\"/" android/app/build.gradle
           grep -q "versionCode $((100 + ${{ github.run_number }}))" android/app/build.gradle
           # Podcasts keep playing in the background: the media-session plugin runs a foreground service,
           # which Android 14+ only allows with this permission
@@ -99,5 +99,5 @@ jobs:
         run: |
           gh release delete test-build --yes --cleanup-tag || true
           gh release create test-build yourfeed.apk yourfeed.aab --prerelease --target "$GITHUB_SHA" \
-            --title "YourFeed Android test build 0.2.${{ github.run_number }} ($KS_KIND key)" \
+            --title "YourFeed Android test build 0.3.${{ github.run_number }} ($KS_KIND key)" \
             --notes "Test build from commit ${GITHUB_SHA::7}. Download yourfeed.apk on your Android phone and open it to install. yourfeed.aab is the same build for uploading to Google Play."

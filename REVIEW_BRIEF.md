@@ -6,7 +6,7 @@ For an independent reviewer. Read this first, then `CLAUDE.md` (detailed project
 "Everything you follow, in one feed." A reader for websites (RSS/Atom/news sitemaps), YouTube, Reddit, podcasts, Google News topics, Bluesky, Mastodon, Lemmy and PeerTube, built by Apps For Us. No account, no tracking: sources, saved posts and settings stay on the device. Trending topics are worked out on the device from the headlines of the sources you follow.
 
 - **Website:** https://yourfeed.appsforus.co.uk (GitHub Pages, repo `JGSPL-dev/Tideline`).
-- **Android app:** the same `index.html` wrapped with Capacitor 7 (`app/`), targeting Android 16 (API 36), built by GitHub Actions (manual trigger). Each build gives a signed APK (testers) and an AAB (Google Play). Current test build: 0.2.93.
+- **Android app:** the same `index.html` wrapped with Capacitor 7 (`app/`), targeting Android 16 (API 36), built by GitHub Actions (manual trigger). Each build gives a signed APK (testers) and an AAB (Google Play). Current test build: 0.3 series (0.3.<build>).
 - **iPhone app:** planned for launch (same code, Capacitor iOS); not built yet.
 - **Service:** a Cloudflare Worker, `service/worker.js` (https://service.appsforus.co.uk, version 2026-11-25b), with a KV namespace `YF_CACHE` and secrets `YT_API_KEY`, `WEBSUB_SECRET`, `ADMIN_KEY`.
 - **Stage:** private testing (a handful of Android testers and one iPhone tester on the website). Preparing for Google Play.
