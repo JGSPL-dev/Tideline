@@ -876,4 +876,14 @@ window.YF_CATALOGUE = [
   ["Racecar Engineering", "https://www.racecar-engineering.com/feed/", "motorsport engineering"],
   ["EV Powered", "https://evpowered.co.uk/feed/", "cars"],
   ["Car Dealer Magazine", "https://cardealermagazine.co.uk/feed/", "cars"],
+  // Shop feeds made by YourFeed (6 Dec 2026): tools/shopfeed.mjs, hourly, from the shop's own product sitemap
+  ["Cash Converters – Newest listings", "https://yourfeed.appsforus.co.uk/shop/cash-converters/all.xml", "shopping, cash converters, second hand, preloved, bargains, deals"],
+  ["Cash Converters – Phones, Cameras & Computers", "https://yourfeed.appsforus.co.uk/shop/cash-converters/phones-cameras--computers.xml", "shopping, cash converters, phones, iphone, laptops, cameras, second hand"],
+  ["Cash Converters – Gaming", "https://yourfeed.appsforus.co.uk/shop/cash-converters/gaming.xml", "shopping, cash converters, gaming, consoles, games, second hand"],
+  ["Cash Converters – Jewellery & Fashion", "https://yourfeed.appsforus.co.uk/shop/cash-converters/jewellery--fashion.xml", "shopping, cash converters, jewellery, watches, fashion, second hand"],
+  ["Cash Converters – Music, TV & Video", "https://yourfeed.appsforus.co.uk/shop/cash-converters/music-tv--video.xml", "shopping, cash converters, music, guitars, instruments, tv, speakers, second hand"],
+  ["Cash Converters – Tools, Motor & Hardware", "https://yourfeed.appsforus.co.uk/shop/cash-converters/tools-motor--hardware.xml", "shopping, cash converters, tools, power tools, second hand"],
+  ["Cash Converters – Outdoor & Sports", "https://yourfeed.appsforus.co.uk/shop/cash-converters/outdoor--sports.xml", "shopping, cash converters, bikes, outdoor, sports, second hand"],
+  ["Cash Converters – Household & Business", "https://yourfeed.appsforus.co.uk/shop/cash-converters/household--business.xml", "shopping, cash converters, household, appliances, second hand"],
+  ["Cash Converters – Collectables, Hobbies & Toys", "https://yourfeed.appsforus.co.uk/shop/cash-converters/collectables-hobbies--toys.xml", "shopping, cash converters, collectables, toys, lego, second hand"],
 ];

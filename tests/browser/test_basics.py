@@ -142,3 +142,20 @@ def test_hide_publisher_and_category_from_main_feed(app):
     assert not news() and "hidden from your feed" in cat.inner_text().lower()
     p.screenshot(path="/tmp/hide.png")
     assert a.errors == []
+
+def test_shop_feed_from_our_site(app):
+    # Shop feeds made by tools/shopfeed.mjs (RSS on our site): product name and price in the title, photo, Shopping
+    import os
+    path = os.path.join(os.path.dirname(__file__), "..", "..", "shop", "cash-converters", "all.xml")
+    xml = open(path).read() if os.path.exists(path) else None
+    if not xml: return
+    url = "https://yourfeed.appsforus.co.uk/shop/cash-converters/all.xml"
+    def shop(r): return r.fulfill(body=xml, headers={"access-control-allow-origin": "*", "content-type": "application/rss+xml"})
+    a = app(feeds=[], routes={url: shop}); p = a.page
+    a.open_add(); p.fill("#addInput", "cash converters"); p.click("#addBtn")
+    row = p.locator("#searchResults li", has_text="Newest listings").first; row.wait_for(timeout=10000)
+    row.locator("button.btn").last.click()
+    p.wait_for_function("document.querySelector('#addMsg').textContent.startsWith('Added')", timeout=10000)
+    assert "shopping" in p.inner_text("#addFolder").lower(), p.inner_text("#addFolder")
+    assert "£" in p.text_content("#list")
+    assert a.errors == []

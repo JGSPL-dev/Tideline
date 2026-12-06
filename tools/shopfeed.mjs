@@ -18,7 +18,10 @@ const KEEP = 1500, PER_FEED = 60;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const esc = s => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const unesc = s => String(s ?? "").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'");
-const words = slug => slug.split("--").map(p => p.split("-").map(w => w ? w[0].toUpperCase() + w.slice(1) : w).join(" ")).join(" & ");
+// The shop's own names for its departments where the address can't give them (commas, "TV")
+const DEPT_NAMES = {"phones-cameras--computers": "Phones, Cameras & Computers", "music-tv--video": "Music, TV & Video",
+  "tools-motor--hardware": "Tools, Motor & Hardware", "collectables-hobbies--toys": "Collectables, Hobbies & Toys"};
+const words = slug => DEPT_NAMES[slug] || slug.split("--").map(p => p.split("-").map(w => w ? w[0].toUpperCase() + w.slice(1) : w).join(" ")).join(" & ");
 
 async function get(url){
   const r = await fetch(url, {headers: {"user-agent": UA, accept: "*/*"}, redirect: "follow", signal: AbortSignal.timeout(20000)});
