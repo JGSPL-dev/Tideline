@@ -28,4 +28,8 @@ jobs:
             grep -io 'href="[^"]*\(\.ics\|rss\|feed\|webcal\|calendar\)[^"]*"' /tmp/out | sort -u | head -10 | sed 's/^/LINK /'
             echo "VEVENTS $(grep -c 'BEGIN:VEVENT' /tmp/out)"
             grep -m3 '^SUMMARY' /tmp/out | sed 's/^/ICS /'
+            # Product pages: page title, Open Graph and structured-data name/price/date (for shop feeds)
+            grep -io '<title>[^<]\{1,160\}' /tmp/out | head -1 | sed 's/^/PAGETITLE /'
+            grep -io '<meta[^>]*property="\(og:title\|og:image\|product:price:amount\|og:price:amount\)"[^>]*>' /tmp/out | head -5 | sed 's/^/OG /'
+            grep -o '"@type"[^,]\{0,30\}\|"name":"[^"]\{1,120\}"\|"price":"\?[0-9.]*\|"priceCurrency":"[A-Z]*"\|"datePublished":"[^"]*"\|itemprop="price"[^>]\{0,80\}' /tmp/out | head -12 | sed 's/^/LD /'
           done
