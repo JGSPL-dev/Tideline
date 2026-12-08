@@ -32,4 +32,8 @@ jobs:
             grep -io '<title>[^<]\{1,160\}' /tmp/out | head -1 | sed 's/^/PAGETITLE /'
             grep -io '<meta[^>]*property="\(og:title\|og:image\|product:price:amount\|og:price:amount\)"[^>]*>' /tmp/out | head -5 | sed 's/^/OG /'
             grep -o '"@type"[^,]\{0,30\}\|"name":"[^"]\{1,120\}"\|"price":"\?[0-9.]*\|"priceCurrency":"[A-Z]*"\|"datePublished":"[^"]*"\|itemprop="price"[^>]\{0,80\}' /tmp/out | head -12 | sed 's/^/LD /'
+            # Sitemaps: how many addresses, the spread of their times, child sitemaps
+            echo "LOCS $(grep -o '<loc>' /tmp/out | wc -l)"
+            grep -o '<lastmod>[^<]*' /tmp/out | cut -c10-22 | sort | uniq -c | sort -k2 | tail -12 | sed 's/^/LASTMOD /'
+            grep -o '<loc>[^<]*sitemap[^<]*' /tmp/out | head -20 | sed 's/^/CHILD /'
           done
