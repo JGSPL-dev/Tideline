@@ -23,8 +23,8 @@ const DEPT_NAMES = {"phones-cameras--computers": "Phones, Cameras & Computers", 
   "tools-motor--hardware": "Tools, Motor & Hardware", "collectables-hobbies--toys": "Collectables, Hobbies & Toys"};
 const words = slug => DEPT_NAMES[slug] || slug.split("--").map(p => p.split("-").map(w => w ? w[0].toUpperCase() + w.slice(1) : w).join(" ")).join(" & ");
 
-async function get(url){
-  const r = await fetch(url, {headers: {"user-agent": UA, accept: "*/*"}, redirect: "follow", signal: AbortSignal.timeout(20000)});
+async function get(url, ms = 20000){
+  const r = await fetch(url, {headers: {"user-agent": UA, accept: "*/*"}, redirect: "follow", signal: AbortSignal.timeout(ms)});
   if (!r.ok) throw new Error(`${r.status} ${url}`);
   return r.text();
 }
@@ -84,7 +84,14 @@ for (const shop of SHOPS){
   const dir = `shop/${shop.id}`; mkdirSync(dir, {recursive: true});
   const statePath = `${dir}/state.json`;
   const state = existsSync(statePath) ? JSON.parse(readFileSync(statePath, "utf8")) : {items: {}};
-  const listed = fromSitemap(await get(shop.sitemap), shop);
+  // The shop's sitemap is sometimes slow: three tries, then skip this shop for this run (the feeds stay as they
+  // were and the next hourly run tries again) instead of failing the job and emailing about it
+  let xml = null;
+  for (let i = 0; i < 3 && xml == null; i++){
+    try{ xml = await get(shop.sitemap, 60000); }catch(e){ console.log(`${shop.name}: sitemap try ${i + 1} failed (${e.message})`); if (i < 2) await new Promise(r => setTimeout(r, 15000)); }
+  }
+  if (xml == null){ console.log(`::warning::${shop.name}: the shop's sitemap didn't answer; skipped this run`); continue; }
+  const listed = fromSitemap(xml, shop);
   console.log(`${shop.name}: ${listed.length} in the newest sitemap, ${Object.keys(state.items).length} known`);
   let read = 0, failed = 0;
   for (const x of listed){
