@@ -25,7 +25,7 @@ jobs:
           node-version: 22
       - name: Make the feeds
         env:
-          NEW_PER_RUN: ${{ github.event.inputs.new_per_run || '80' }}
+          NEW_PER_RUN: ${{ github.event.inputs.new_per_run || '300' }}
         run: node tools/shopfeed.mjs
       - name: Publish (commit) if anything changed
         run: |

@@ -10,11 +10,12 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
 
 const SHOPS = [{
   id: "cash-converters", name: "Cash Converters", site: "https://www.cashconverters.co.uk",
-  sitemap: "https://www.cashconverters.co.uk/products-1-sitemap.xml",
+  // The shop rebuilds its product sitemaps about once a day, newest first; the first three hold about a day of listings
+  sitemaps: [1, 2, 3].map(n => `https://www.cashconverters.co.uk/products-${n}-sitemap.xml`),
 }];
 const UA = "YourFeed shop feeds (+https://yourfeed.appsforus.co.uk)";
-const NEW_PER_RUN = Number(process.env.NEW_PER_RUN || 80);   // product pages read per run, 1.2 s apart
-const KEEP = 1500, PER_FEED = 60;
+const NEW_PER_RUN = Number(process.env.NEW_PER_RUN || 300);   // product pages read per run, shared fairly between departments
+const KEEP = 4000, PER_FEED = 60;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const esc = s => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const unesc = s => String(s ?? "").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'");
@@ -57,6 +58,13 @@ function fromProductPage(html){
   return t ? {name: unesc(t).split(" | ")[0].trim(), price: null, currency: "GBP", inStock: true, image: "", description: ""} : null;
 }
 const money = (n, c) => n == null || isNaN(n) ? "" : (c === "GBP" ? "£" : c + " ") + (Number.isInteger(n) ? n : n.toFixed(2));
+// The shop's names can be vague ("Valve Black", "Lenovo Purple"): add what kind of thing it is from the address
+// ("handheld-console---other" → Handheld Console), leaving out words the name already has
+function fullName(it){
+  const name = it.name || "";
+  const add = String(it.type || "").replace(/-+other$/, "").split(/-+/).filter(w => w && !new RegExp("\\b" + w, "i").test(name));
+  return add.length ? `${name} (${add.map(w => w[0].toUpperCase() + w.slice(1)).join(" ")})` : name;
+}
 function rss(shop, title, items, self){
   return `<?xml version="1.0" encoding="utf-8"?>
 <rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/" xmlns:atom="http://www.w3.org/2005/Atom">
@@ -67,7 +75,7 @@ function rss(shop, title, items, self){
 <description>${esc(`Newest listings at ${shop.name}, made by YourFeed from the shop's own product sitemap. Prices and stock change: check the shop.`)}</description>
 <ttl>60</ttl>
 ${items.map(it => `<item>
-<title>${esc(it.name + (it.price != null ? " · " + money(it.price, it.currency) : ""))}</title>
+<title>${esc(fullName(it) + (it.price != null ? " · " + money(it.price, it.currency) : ""))}</title>
 <link>${esc(it.link)}</link>
 <guid isPermaLink="true">${esc(it.link)}</guid>
 <pubDate>${new Date(it.first).toUTCString()}</pubDate>
@@ -84,27 +92,39 @@ for (const shop of SHOPS){
   const dir = `shop/${shop.id}`; mkdirSync(dir, {recursive: true});
   const statePath = `${dir}/state.json`;
   const state = existsSync(statePath) ? JSON.parse(readFileSync(statePath, "utf8")) : {items: {}};
-  // The shop's sitemap is sometimes slow: three tries, then skip this shop for this run (the feeds stay as they
-  // were and the next hourly run tries again) instead of failing the job and emailing about it
-  let xml = null;
-  for (let i = 0; i < 3 && xml == null; i++){
-    try{ xml = await get(shop.sitemap, 60000); }catch(e){ console.log(`${shop.name}: sitemap try ${i + 1} failed (${e.message})`); if (i < 2) await new Promise(r => setTimeout(r, 15000)); }
+  // A sitemap is sometimes slow: three tries each. If none answers, the shop is skipped for this run (the feeds
+  // stay as they were and the next run tries again) instead of failing the job and emailing about it.
+  const listed = [];
+  for (const url of shop.sitemaps){
+    let xml = null;
+    for (let i = 0; i < 3 && xml == null; i++){
+      try{ xml = await get(url, 60000); }catch(e){ console.log(`${shop.name}: ${url} try ${i + 1} failed (${e.message})`); if (i < 2) await sleep(15000); }
+    }
+    if (xml != null) listed.push(...fromSitemap(xml, shop));
   }
-  if (xml == null){ console.log(`::warning::${shop.name}: the shop's sitemap didn't answer; skipped this run`); continue; }
-  const listed = fromSitemap(xml, shop);
+  if (!listed.length){ console.log(`::warning::${shop.name}: the shop's sitemaps didn't answer; skipped this run`); continue; }
+  listed.sort((a, b) => b.time - a.time);
   console.log(`${shop.name}: ${listed.length} in the newest sitemap, ${Object.keys(state.items).length} known`);
   let read = 0, failed = 0;
-  for (const x of listed){
-    const known = state.items[x.code];
-    if (known){ if (x.time > (known.seen || 0)) known.seen = x.time; continue; }
-    if (read >= NEW_PER_RUN) break;
+  for (const x of listed){ const known = state.items[x.code]; if (known && x.time > (known.seen || 0)) known.seen = x.time; }
+  // New products, newest first within each department, taken in turns so a busy department (jewellery) can't
+  // use up the run and leave Gaming with nothing
+  const queues = {};
+  for (const x of listed) if (!state.items[x.code] && x.dept) (queues[x.dept] ||= []).push(x);
+  const turn = [];
+  for (let i = 0, more = true; more && turn.length < NEW_PER_RUN; i++){
+    more = false;
+    for (const q of Object.values(queues)) if (q[i]){ more = true; if (turn.length < NEW_PER_RUN) turn.push(q[i]); }
+  }
+  console.log(`  waiting to be read: ${Object.entries(queues).map(([d, q]) => `${d} ${q.length}`).join(", ")}`);
+  for (const x of turn){
     read++;
     try{
       const p = fromProductPage(await get(x.link));
       if (p && p.name) state.items[x.code] = {...p, image: p.image || x.image, link: x.link, dept: x.dept, type: x.type, first: x.time || Date.now(), seen: x.time};
       else failed++;
     }catch(e){ failed++; console.log("  skipped:", e.message); }
-    await sleep(1200);
+    await sleep(600);
   }
   // Keep the newest; a product that has left the sitemap is still listed until it ages out
   const all = Object.entries(state.items).sort((a, b) => b[1].first - a[1].first).slice(0, KEEP);
