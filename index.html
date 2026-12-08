@@ -6863,9 +6863,9 @@ function playEpisode(it){
   savePos();
   pod.item = it; pod.stripHidden = false;
   if (pod.played.has(it.id)){ pod.played.delete(it.id); store.set("yf.played", [...pod.played]); }
-  const local = isDownloaded(it.id) && dlSrc(it.id);
-  pod.audio.src = local || it.audioUrl;
-  if (local) pod.audio.addEventListener("error", () => { if (pod.item === it && pod.audio.src !== it.audioUrl){ delete dl.list[it.id]; saveDl(); pod.audio.src = it.audioUrl; pod.audio.play().catch(() => {}); } }, {once: true});
+  // A downloaded episode always plays from the file on the phone (`podSrc`); every reconnect does too
+  pod.streamOnly = null; pod.localErrs = 0;
+  pod.audio.src = podSrc(it);
   { const ss = store.get("yf.startSpeed", 0); if (ss){ pod.speed = ss; store.set("tl.podSpeed", ss); } }
   pod.audio.playbackRate = pod.speed;
   // Where to start: where you left off, otherwise your chosen starting point (skips most intros and adverts at
@@ -6955,6 +6955,12 @@ const dl = {list: store.get("yf.downloads", {}), busy: {}, failed: {}};
 state.dlWifi = store.get("yf.dlWifi", true); state.dlAutoDelete = store.get("yf.dlAutoDelete", true);
 const saveDl = () => store.set("yf.downloads", dl.list);
 const isDownloaded = id => !!dl.list[id];
+// Where an episode plays from: the downloaded file whenever there is one (unless it failed this time), else the stream
+function podSrc(it){
+  const local = pod.streamOnly !== it.id && isDownloaded(it.id) && dlSrc(it.id);
+  pod.local = !!local;
+  return local || it.audioUrl;
+}
 const dlSrc = id => { const d = dl.list[id]; try{ return d && window.Capacitor.convertFileSrc(d.uri); }catch{ return null; } };
 function dlName(it){ let h = 0; for (const c of it.id) h = (h * 31 + c.charCodeAt(0)) >>> 0; return "episodes/" + h.toString(36) + "-" + Date.now().toString(36) + "." + (((it.audioUrl.match(/\.(mp3|m4a|aac|ogg|opus|wav)(\?|$)/i) || [])[1] || "mp3").toLowerCase()); }
 async function downloadEpisode(it){
@@ -7120,7 +7126,7 @@ function recoverPod(why){
   if (pod.item && (pod.retries || 0) >= 5 && why === "error"){ pod.failed = true; syncPod(); return; }
   if (!pod.item || (pod.retries || 0) >= 5) return;
   pod.retries = (pod.retries || 0) + 1;
-  const a = pod.audio, t = a.currentTime || pod.pos[pod.item.id] || 0, src = pod.item.audioUrl;
+  const a = pod.audio, t = a.currentTime || pod.pos[pod.item.id] || 0, src = podSrc(pod.item);
   a.addEventListener("loadedmetadata", () => { try{ a.currentTime = t; }catch{} }, {once: true});
   a.src = src; a.playbackRate = pod.speed;
   a.play().catch(() => {});
@@ -7153,7 +7159,31 @@ window.yfNoisy = () => {
   pauseAllVideos();
   if (was) toast("PAUSED · HEADPHONES DISCONNECTED");
 };
-pod.audio.addEventListener("error", () => { if (pod.item && pod.audio.getAttribute("src")) setTimeout(() => recoverPod("error"), 2000); });
+pod.audio.addEventListener("error", () => {
+  if (!pod.item || !pod.audio.getAttribute("src")) return;
+  if (pod.local) localFailed(pod.item); else setTimeout(() => recoverPod("error"), 2000);
+});
+// The downloaded file wouldn't play. Only if the file is really gone is the download forgotten; otherwise it
+// is tried once more, then this play streams (the download is kept for next time).
+// For the browser tests only (tests/browser/test_downloads.py): podcast playback from outside the app's scope
+window.__yfPod = {play: playEpisode, recover: recoverPod, get src(){ return pod.audio.src; }, isDownloaded};
+async function localFailed(it){
+  const d = dl.list[it.id];
+  let there = false;
+  try{ there = !!(d && FS() && (await FS().stat({path: d.path, directory: "DATA"})).size); }catch{}
+  if (pod.item !== it) return;
+  if (!there){
+    delete dl.list[it.id]; saveDl(); refreshDlButtons(it.id); renderDlSummary(); refreshPodTags();
+    logError && logError(new Error("Downloaded episode file missing: " + (it.title || "").slice(0, 60)));
+    pod.streamOnly = it.id;
+    toast(navigator.onLine === false ? "THE DOWNLOAD IS MISSING" : "THE DOWNLOAD IS MISSING · STREAMING INSTEAD");
+  } else if (++pod.localErrs >= 2){
+    logError && logError(new Error("Downloaded episode wouldn't play: " + (it.title || "").slice(0, 60)));
+    pod.streamOnly = it.id;
+    if (navigator.onLine !== false) toast("COULDN'T PLAY THE DOWNLOAD · STREAMING INSTEAD");
+  }
+  setTimeout(() => recoverPod("error"), 1000);
+}
 ["play", "pause", "timeupdate", "loadedmetadata", "durationchange", "ratechange", "waiting", "playing"].forEach(ev => pod.audio.addEventListener(ev, syncPod));
 pod.audio.addEventListener("ended", () => {
   if (!pod.item) return;

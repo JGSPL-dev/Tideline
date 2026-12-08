@@ -22,7 +22,7 @@ def browser():
 
 class App:
     """One page of the app. `feeds` is the followed list; `native` pretends to be the Android app."""
-    def __init__(self, browser, feeds=None, storage=None, native=True, clock=False, routes=None):
+    def __init__(self, browser, feeds=None, storage=None, native=True, clock=False, routes=None, init=""):
         self.page = browser.new_page(viewport={"width": 390, "height": 844})
         self.errors = []; self.requests = []
         self.page.on("pageerror", lambda e: self.errors.append(str(e)))
@@ -32,7 +32,7 @@ class App:
         js = ("window.Capacitor={isNativePlatform:()=>true,Plugins:{}};" if native else "")
         # Seed storage only on the first load of this page (a reload keeps what the app saved)
         js += "try{if(window.top===window&&!sessionStorage.getItem('seeded')){sessionStorage.setItem('seeded','1');" + "".join(f"localStorage.setItem({json.dumps(k)},{json.dumps(v)});" for k, v in ls.items()) + "}}catch(e){}"
-        self.page.add_init_script(js)
+        self.page.add_init_script(js + init)
         if clock: self.page.clock.install()
         self.page.route("**/*", self._route)
         for pattern, handler in (routes or {}).items(): self.page.route(pattern, handler)
