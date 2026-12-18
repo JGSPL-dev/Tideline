@@ -1,6 +1,6 @@
 {
  "shop": "Cash Converters",
- "updated": "2026-12-18T05:34:17.425Z",
+ "updated": "2026-12-18T12:57:59.025Z",
  "feeds": [
   {
    "name": "Newest listings",
@@ -23,6 +23,10 @@
    "file": "music-tv--video.xml"
   },
   {
+   "name": "Tools, Motor & Hardware",
+   "file": "tools-motor--hardware.xml"
+  },
+  {
    "name": "Gaming",
    "file": "gaming.xml"
   },
@@ -33,10 +37,6 @@
   {
    "name": "Collectables, Hobbies & Toys",
    "file": "collectables-hobbies--toys.xml"
-  },
-  {
-   "name": "Tools, Motor & Hardware",
-   "file": "tools-motor--hardware.xml"
   }
  ]
 }
