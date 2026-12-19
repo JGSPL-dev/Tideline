@@ -148,6 +148,11 @@ public class MediaSessionService extends Service {
 
     public void destroy() {
         stopForeground(true);
+        // YourFeed fork: also end the media session, so Android's media player (lock screen, quick settings)
+        // lets go of the last episode and its artwork once playback has stopped
+        try {
+            if (mediaSession != null) { mediaSession.setActive(false); mediaSession.release(); mediaSession = null; }
+        } catch (Throwable e) { /* already gone */ }
         stopSelf();
     }
 
@@ -219,6 +224,7 @@ public class MediaSessionService extends Service {
 
     @SuppressLint("RestrictedApi")
     public void update() {
+        if (mediaSession == null) return;   // ended (destroy): nothing to update
         if (possibleActionsUpdate) {
           if (notificationBuilder != null) {
             notificationBuilder.mActions.clear();
