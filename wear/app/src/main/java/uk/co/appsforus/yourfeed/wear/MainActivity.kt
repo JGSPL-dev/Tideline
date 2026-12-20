@@ -71,14 +71,17 @@ private val SPEEDS = listOf(1f, 1.25f, 1.5f, 2f)
 
 class MainActivity : ComponentActivity() {
     private var controller by mutableStateOf<MediaController?>(null)
+    // Set each time the app comes to the front: if an episode is loaded, open its player rather than the list
+    private var cameBack by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { MaterialTheme { App(controller) } }
+        setContent { MaterialTheme { App(controller, cameBack) { cameBack = false } } }
     }
 
     override fun onStart() {
         super.onStart()
+        cameBack = true
         val token = SessionToken(this, ComponentName(this, PlaybackService::class.java))
         lifecycleScope.launch {
             controller = try { MediaController.Builder(this@MainActivity, token).buildAsync().await() } catch (e: Exception) { null }
@@ -120,9 +123,16 @@ private fun start(ctx: android.content.Context, c: MediaController?, e: Episode)
 }
 
 @Composable
-private fun App(c: MediaController?) {
+private fun App(c: MediaController?, cameBack: Boolean, handled: () -> Unit) {
     val nav = rememberSwipeDismissableNavController()
     val ctx = LocalContext.current
+    LaunchedEffect(c, cameBack) {
+        if (!cameBack || c == null) return@LaunchedEffect
+        if (c.currentMediaItem != null && nav.currentDestination?.route != "player") {
+            nav.navigate("player") { launchSingleTop = true }
+        }
+        handled()
+    }
     SwipeDismissableNavHost(navController = nav, startDestination = "list") {
         composable("list") {
             EpisodeList(c) { e ->
@@ -130,7 +140,8 @@ private fun App(c: MediaController?) {
                 else nav.navigate("headphones/${e.id}")
             }
         }
-        composable("player") { PlayerScreen(c) }
+        composable("player") { PlayerScreen(c) { nav.navigate("volume") } }
+        composable("volume") { VolumeScreen() }
         composable("headphones/{id}") { entry ->
             val e = Episodes.byId(ctx, entry.arguments?.getString("id"))
             HeadphonesScreen(
@@ -186,13 +197,14 @@ private fun EpisodeList(c: MediaController?, open: (Episode) -> Unit) {
 }
 
 @Composable
-private fun PlayerScreen(c: MediaController?) {
+private fun PlayerScreen(c: MediaController?, openVolume: () -> Unit) {
     val ctx = LocalContext.current
     val now = rememberNow(c)
     val e = Episodes.byId(ctx, now.id)
     val focus = remember { FocusRequester() }
     var turned by remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(Unit) { focus.requestFocus() }
+    // The bezel only reaches the screen that has focus; ask again after the screen has settled
+    LaunchedEffect(Unit) { delay(300); runCatching { focus.requestFocus() } }
     val progress = if (now.dur > 0) (now.pos.toFloat() / now.dur).coerceIn(0f, 1f) else 0f
 
     Box(
@@ -235,13 +247,22 @@ private fun PlayerScreen(c: MediaController?) {
             Spacer(Modifier.height(4.dp))
             Text("${clock(now.pos)} / ${clock(now.dur)}", color = Grey, fontSize = 11.sp)
             Spacer(Modifier.height(4.dp))
-            // Speed: tap to step 1X, 1.25X, 1.5X, 2X
-            Chip(
-                onClick = { c?.setPlaybackSpeed(nextSpeed(now.speed)) },
-                label = { Text(speedWord(now.speed), fontSize = 12.sp, fontWeight = FontWeight.Bold) },
-                colors = ChipDefaults.chipColors(backgroundColor = DarkGrey, contentColor = White),
-                modifier = Modifier.height(32.dp),
-            )
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                // Speed: tap to step 1X, 1.25X, 1.5X, 2X
+                Chip(
+                    onClick = { c?.setPlaybackSpeed(nextSpeed(now.speed)) },
+                    label = { Text(speedWord(now.speed), fontSize = 12.sp, fontWeight = FontWeight.Bold) },
+                    colors = ChipDefaults.chipColors(backgroundColor = DarkGrey, contentColor = White),
+                    modifier = Modifier.height(32.dp),
+                )
+                // Volume: its own screen with + / − (not every watch has a turning bezel)
+                Chip(
+                    onClick = openVolume,
+                    label = { Text("VOL", fontSize = 12.sp, fontWeight = FontWeight.Bold) },
+                    colors = ChipDefaults.chipColors(backgroundColor = DarkGrey, contentColor = White),
+                    modifier = Modifier.height(32.dp),
+                )
+            }
         }
     }
 }
@@ -307,6 +328,59 @@ private fun HeadphonesScreen(onReady: () -> Unit) {
                 colors = ChipDefaults.chipColors(backgroundColor = DarkGrey, contentColor = White),
                 label = { Text("USE WATCH SPEAKER") },
             )
+        }
+    }
+}
+
+@Composable
+private fun VolumeScreen() {
+    val ctx = LocalContext.current
+    val am = remember { ctx.getSystemService(android.media.AudioManager::class.java) }
+    val max = remember { am?.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC) ?: 15 }
+    var level by remember { mutableStateOf(am?.getStreamVolume(android.media.AudioManager.STREAM_MUSIC) ?: 0) }
+    val focus = remember { FocusRequester() }
+    var turned by remember { mutableFloatStateOf(0f) }
+    fun step(up: Boolean) {
+        am?.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC,
+            if (up) android.media.AudioManager.ADJUST_RAISE else android.media.AudioManager.ADJUST_LOWER, 0)
+        level = am?.getStreamVolume(android.media.AudioManager.STREAM_MUSIC) ?: level
+    }
+    LaunchedEffect(Unit) { delay(300); runCatching { focus.requestFocus() } }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Black)
+            .onRotaryScrollEvent { ev ->
+                turned += ev.verticalScrollPixels
+                if (kotlin.math.abs(turned) > 40f) { step(turned > 0); turned = 0f }
+                true
+            }
+            .focusRequester(focus)
+            .focusable(),
+        contentAlignment = Alignment.Center,
+    ) {
+        CircularProgressIndicator(
+            progress = if (max > 0) level.toFloat() / max else 0f,
+            modifier = Modifier.fillMaxSize().padding(3.dp),
+            startAngle = 290f, endAngle = 250f,
+            indicatorColor = Yellow, trackColor = DarkGrey, strokeWidth = 6.dp,
+        )
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("VOLUME", color = Yellow, fontSize = 13.sp, fontWeight = FontWeight.Black)
+            Text("$level / $max", color = White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Button(onClick = { step(false) }, modifier = Modifier.size(ButtonDefaults.DefaultButtonSize),
+                    colors = ButtonDefaults.buttonColors(backgroundColor = DarkGrey, contentColor = White)) {
+                    Text("−", fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                }
+                Button(onClick = { step(true) }, modifier = Modifier.size(ButtonDefaults.DefaultButtonSize),
+                    colors = ButtonDefaults.buttonColors(backgroundColor = Yellow, contentColor = Black)) {
+                    Text("+", fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Text("Swipe right to go back", color = Grey, fontSize = 11.sp)
         }
     }
 }
