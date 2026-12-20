@@ -78,8 +78,10 @@ jobs:
           cp -r res/* android/app/src/main/res/
           # Full-screen video inside the app (rotates to landscape)
           cp native/MainActivity.java android/app/src/main/java/uk/co/appsforus/yourfeed/MainActivity.java
-          sed -i "s/versionCode 1$/versionCode $((100 + ${{ github.run_number }}))/; s/versionName \"1.0\"/versionName \"0.3.${{ github.run_number }}\"/" android/app/build.gradle
-          grep -q "versionCode $((100 + ${{ github.run_number }}))" android/app/build.gradle
+          # Version numbers: phone 30000 + run, watch 20000 + run (wear/). The phone is always higher, so the watch APK
+          # can never install over the phone app (Android refuses it as a downgrade). 0.2/0.3 builds before 20 Dec used 100 + run.
+          sed -i "s/versionCode 1$/versionCode $((30000 + ${{ github.run_number }}))/; s/versionName \"1.0\"/versionName \"0.3.${{ github.run_number }}\"/" android/app/build.gradle
+          grep -q "versionCode $((30000 + ${{ github.run_number }}))" android/app/build.gradle
           # Podcasts keep playing in the background: the media-session plugin runs a foreground service,
           # which Android 14+ only allows with this permission
           sed -i 's|<uses-permission android:name="android.permission.INTERNET" />|&\n    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />\n    <uses-permission android:name="android.permission.WAKE_LOCK" />|' android/app/src/main/AndroidManifest.xml
