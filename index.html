@@ -6867,7 +6867,9 @@ function savePos(){
   const t = pod.audio.currentTime || 0, d = pod.audio.duration || 0, id = pod.item.id;
   if (d && isFinite(d)){ pod.dur[id] = Math.round(d); }
   if (d && t > d - 15) markPlayed(id);
-  else if (t > 5){ pod.pos[id] = Math.floor(t); pod.last[id] = Date.now(); pod.played.delete(id); }
+  // The time of a change is only stamped when the place really moved: re-saving a paused episode must not make an
+  // old place look newer than one from the watch (most recent change wins)
+  else if (t > 5){ const p = Math.floor(t); if (p !== pod.pos[id] || pod.played.has(id)){ pod.pos[id] = p; pod.last[id] = Date.now(); } pod.played.delete(id); }
   for (const m of [pod.dur, pod.last]){ const k = Object.keys(m); if (k.length > 300) k.slice(0, k.length - 300).forEach(x => delete m[x]); }
   store.set("yf.podDur", pod.dur); store.set("yf.podLast", pod.last);
   const keys = Object.keys(pod.pos); if (keys.length > 200) keys.slice(0, keys.length - 200).forEach(k => delete pod.pos[k]);
@@ -7305,7 +7307,7 @@ function syncPod(){
     if (st !== nmsState){ nmsState = st; nms("setPlaybackState", {playbackState: st}); nmsPosAt = 0; }
     if (d && isFinite(d) && Date.now() - nmsPosAt > 10000){ nmsPosAt = Date.now(); nms("setPositionState", {duration: d, position: Math.min(t, d), playbackRate: a.playbackRate || 1}); }
   }
-  if (Date.now() - lastPosSave > 5000){ lastPosSave = Date.now(); savePos(); }
+  if (playing && Date.now() - lastPosSave > 5000){ lastPosSave = Date.now(); savePos(); }
   ogSyncPod();
 }
 // Native notification and lock-screen buttons
