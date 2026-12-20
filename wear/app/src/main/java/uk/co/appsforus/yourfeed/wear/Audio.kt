@@ -1,0 +1,44 @@
+package uk.co.appsforus.yourfeed.wear
+
+import android.content.Context
+import android.content.Intent
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
+import android.os.Build
+import android.provider.Settings
+
+/** Wear OS expects headphones for media. Is a Bluetooth (or wired) headset connected? */
+fun hasHeadphones(ctx: Context): Boolean {
+    val am = ctx.getSystemService(AudioManager::class.java) ?: return false
+    val kinds = mutableSetOf(
+        AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
+        AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
+        AudioDeviceInfo.TYPE_WIRED_HEADSET,
+        AudioDeviceInfo.TYPE_USB_HEADSET,
+    )
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        kinds += AudioDeviceInfo.TYPE_BLE_HEADSET
+        kinds += AudioDeviceInfo.TYPE_BLE_SPEAKER
+    }
+    return am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any { it.type in kinds }
+}
+
+/** The watch's Bluetooth screen, showing only devices to connect and closing itself once one connects. */
+fun openBluetooth(ctx: Context) {
+    val i = Intent(Settings.ACTION_BLUETOOTH_SETTINGS)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        .putExtra("EXTRA_CONNECTION_ONLY", true)
+        .putExtra("EXTRA_CLOSE_ON_CONNECT", true)
+        .putExtra("android.bluetooth.devicepicker.extra.FILTER_TYPE", 1)
+    try { ctx.startActivity(i) } catch (e: Exception) { /* no Bluetooth screen: nothing to open */ }
+}
+
+/** Turns the volume up or down a step (the bezel or crown on the player screen). */
+fun stepVolume(ctx: Context, up: Boolean) {
+    val am = ctx.getSystemService(AudioManager::class.java) ?: return
+    am.adjustStreamVolume(
+        AudioManager.STREAM_MUSIC,
+        if (up) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER,
+        AudioManager.FLAG_SHOW_UI,
+    )
+}

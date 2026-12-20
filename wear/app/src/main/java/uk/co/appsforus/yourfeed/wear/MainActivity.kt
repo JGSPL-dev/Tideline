@@ -1,0 +1,312 @@
+package uk.co.appsforus.yourfeed.wear
+
+import android.content.ComponentName
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.input.rotary.onRotaryScrollEvent
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.lifecycleScope
+import androidx.media3.common.Player
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
+import androidx.wear.compose.foundation.lazy.items
+import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
+import androidx.wear.compose.material.Button
+import androidx.wear.compose.material.ButtonDefaults
+import androidx.wear.compose.material.Chip
+import androidx.wear.compose.material.ChipDefaults
+import androidx.wear.compose.material.CircularProgressIndicator
+import androidx.wear.compose.material.MaterialTheme
+import androidx.wear.compose.material.Text
+import androidx.wear.compose.navigation.SwipeDismissableNavHost
+import androidx.wear.compose.navigation.composable
+import androidx.wear.compose.navigation.rememberSwipeDismissableNavController
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.guava.await
+import kotlinx.coroutines.launch
+
+// YourFeed colours: yellow, black, white
+private val Yellow = Color(0xFFFFE600)
+private val Black = Color(0xFF000000)
+private val White = Color(0xFFFFFFFF)
+private val Grey = Color(0xFFB0B0B0)
+private val DarkGrey = Color(0xFF2A2A2A)
+
+private val SPEEDS = listOf(1f, 1.25f, 1.5f, 2f)
+
+class MainActivity : ComponentActivity() {
+    private var controller by mutableStateOf<MediaController?>(null)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent { MaterialTheme { App(controller) } }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        val token = SessionToken(this, ComponentName(this, PlaybackService::class.java))
+        lifecycleScope.launch {
+            controller = try { MediaController.Builder(this@MainActivity, token).buildAsync().await() } catch (e: Exception) { null }
+        }
+    }
+
+    override fun onStop() {
+        controller?.release()
+        controller = null
+        super.onStop()
+    }
+}
+
+/** What the player is doing, read twice a second while a screen shows it. */
+private data class Now(val id: String?, val playing: Boolean, val pos: Long, val dur: Long, val speed: Float)
+
+private fun read(c: MediaController?): Now =
+    if (c == null) Now(null, false, 0, 0, 1f)
+    else Now(c.currentMediaItem?.mediaId, c.isPlaying || (c.playWhenReady && c.playbackState == Player.STATE_BUFFERING),
+        c.currentPosition.coerceAtLeast(0), c.duration.takeIf { it > 0 } ?: 0, c.playbackParameters.speed)
+
+@Composable
+private fun rememberNow(c: MediaController?): Now {
+    var now by remember { mutableStateOf(read(c)) }
+    LaunchedEffect(c) {
+        while (true) { now = read(c); delay(500) }
+    }
+    return now
+}
+
+/** Starts an episode from your place in it (or carries on if it's already loaded). */
+private fun start(ctx: android.content.Context, c: MediaController?, e: Episode) {
+    c ?: return
+    if (c.currentMediaItem?.mediaId != e.id) {
+        c.setMediaItem(Episodes.mediaItem(e), if (Places.played(ctx, e.id)) 0L else Places.position(ctx, e.id))
+        c.prepare()
+    }
+    c.play()
+}
+
+@Composable
+private fun App(c: MediaController?) {
+    val nav = rememberSwipeDismissableNavController()
+    val ctx = LocalContext.current
+    SwipeDismissableNavHost(navController = nav, startDestination = "list") {
+        composable("list") {
+            EpisodeList(c) { e ->
+                if (hasHeadphones(ctx) || c?.currentMediaItem?.mediaId == e.id) { start(ctx, c, e); nav.navigate("player") }
+                else nav.navigate("headphones/${e.id}")
+            }
+        }
+        composable("player") { PlayerScreen(c) }
+        composable("headphones/{id}") { entry ->
+            val e = Episodes.byId(ctx, entry.arguments?.getString("id"))
+            HeadphonesScreen(
+                onReady = { if (e != null) start(ctx, c, e); nav.popBackStack(); nav.navigate("player") },
+            )
+        }
+    }
+}
+
+private fun clock(ms: Long): String {
+    val s = ms / 1000
+    return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s % 3600 / 60, s % 60) else "%d:%02d".format(s / 60, s % 60)
+}
+
+@Composable
+private fun EpisodeList(c: MediaController?, open: (Episode) -> Unit) {
+    val ctx = LocalContext.current
+    val now = rememberNow(c)
+    val list = remember { Episodes.all(ctx) }
+    val state = rememberScalingLazyListState()
+    ScalingLazyColumn(
+        modifier = Modifier.fillMaxSize().background(Black),
+        state = state,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        item {
+            Text("YOURFEED", color = Yellow, fontWeight = FontWeight.Black, fontSize = 18.sp, letterSpacing = 1.sp)
+        }
+        items(list) { e ->
+            val pos = if (now.id == e.id) now.pos else Places.position(ctx, e.id)
+            val tag = when {
+                now.id == e.id && now.playing -> "PLAYING"
+                Places.played(ctx, e.id) -> "PLAYED"
+                pos > 0 -> "${((e.lengthMs - pos).coerceAtLeast(0) / 60_000) + 1} MIN LEFT"
+                else -> "NEW · ${e.lengthMs / 60_000} MIN"
+            }
+            Chip(
+                onClick = { open(e) },
+                modifier = Modifier.fillMaxWidth(),
+                colors = ChipDefaults.chipColors(backgroundColor = DarkGrey, contentColor = White, secondaryContentColor = Yellow),
+                label = { Text(e.title, maxLines = 2, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Bold) },
+                secondaryLabel = { Text("${e.show} · $tag", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            )
+        }
+        item {
+            Text(
+                "Sending episodes from your phone comes in the next test build.",
+                color = Grey, fontSize = 12.sp, textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 8.dp, start = 12.dp, end = 12.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun PlayerScreen(c: MediaController?) {
+    val ctx = LocalContext.current
+    val now = rememberNow(c)
+    val e = Episodes.byId(ctx, now.id)
+    val focus = remember { FocusRequester() }
+    var turned by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    val progress = if (now.dur > 0) (now.pos.toFloat() / now.dur).coerceIn(0f, 1f) else 0f
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Black)
+            // Bezel or crown: volume, one step per notch
+            .onRotaryScrollEvent { ev ->
+                turned += ev.verticalScrollPixels
+                if (kotlin.math.abs(turned) > 40f) { stepVolume(ctx, turned > 0); turned = 0f }
+                true
+            }
+            .focusRequester(focus)
+            .focusable(),
+        contentAlignment = Alignment.Center,
+    ) {
+        CircularProgressIndicator(
+            progress = progress,
+            modifier = Modifier.fillMaxSize().padding(3.dp),
+            startAngle = 290f,
+            endAngle = 250f,
+            indicatorColor = Yellow,
+            trackColor = DarkGrey,
+            strokeWidth = 6.dp,
+        )
+        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(horizontal = 26.dp)) {
+            Text((e?.show ?: "YourFeed").uppercase(), color = Yellow, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            Text(e?.title ?: "Nothing playing", color = White, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(6.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                SmallButton("-15") { c?.seekBack() }
+                Button(
+                    onClick = { c?.let { if (now.playing) it.pause() else it.play() } },
+                    modifier = Modifier.size(ButtonDefaults.LargeButtonSize),
+                    colors = ButtonDefaults.buttonColors(backgroundColor = Yellow, contentColor = Black),
+                ) { PlayPauseIcon(now.playing) }
+                SmallButton("+30") { c?.seekForward() }
+            }
+            Spacer(Modifier.height(4.dp))
+            Text("${clock(now.pos)} / ${clock(now.dur)}", color = Grey, fontSize = 11.sp)
+            Spacer(Modifier.height(4.dp))
+            // Speed: tap to step 1X, 1.25X, 1.5X, 2X
+            Chip(
+                onClick = { c?.setPlaybackSpeed(nextSpeed(now.speed)) },
+                label = { Text(speedWord(now.speed), fontSize = 12.sp, fontWeight = FontWeight.Bold) },
+                colors = ChipDefaults.chipColors(backgroundColor = DarkGrey, contentColor = White),
+                modifier = Modifier.height(32.dp),
+            )
+        }
+    }
+}
+
+private fun speedWord(s: Float) = if (s == s.toInt().toFloat()) "${s.toInt()}X" else "${s}X"
+private fun nextSpeed(s: Float): Float = SPEEDS[(SPEEDS.indexOfFirst { kotlin.math.abs(it - s) < 0.01f } + 1).mod(SPEEDS.size)]
+
+@Composable
+private fun SmallButton(label: String, onClick: () -> Unit) {
+    Button(
+        onClick = onClick,
+        modifier = Modifier.size(ButtonDefaults.SmallButtonSize),
+        colors = ButtonDefaults.buttonColors(backgroundColor = DarkGrey, contentColor = White),
+    ) { Text(label, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+}
+
+/** A play triangle or pause bars, drawn so no icon library is needed. */
+@Composable
+private fun PlayPauseIcon(playing: Boolean) {
+    Canvas(Modifier.size(26.dp)) {
+        val w = size.width
+        val h = size.height
+        if (playing) {
+            drawRect(Black, Offset(w * 0.18f, h * 0.1f), Size(w * 0.22f, h * 0.8f))
+            drawRect(Black, Offset(w * 0.60f, h * 0.1f), Size(w * 0.22f, h * 0.8f))
+        } else {
+            val p = Path().apply { moveTo(w * 0.22f, h * 0.08f); lineTo(w * 0.9f, h * 0.5f); lineTo(w * 0.22f, h * 0.92f); close() }
+            drawPath(p, Black)
+        }
+    }
+}
+
+@Composable
+private fun HeadphonesScreen(onReady: () -> Unit) {
+    val ctx = LocalContext.current
+    // Carry on by itself once headphones connect (the Bluetooth screen closes itself when one does)
+    LaunchedEffect(Unit) {
+        while (true) { if (hasHeadphones(ctx)) { onReady(); break }; delay(1000) }
+    }
+    val state = rememberScalingLazyListState()
+    ScalingLazyColumn(
+        modifier = Modifier.fillMaxSize().background(Black),
+        state = state,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        item { Text("HEADPHONES", color = Yellow, fontWeight = FontWeight.Black, fontSize = 16.sp) }
+        item {
+            Text("Connect Bluetooth headphones to listen.", color = White, fontSize = 13.sp, textAlign = TextAlign.Center,
+                modifier = Modifier.padding(horizontal = 8.dp))
+        }
+        item {
+            Chip(
+                onClick = { openBluetooth(ctx) },
+                modifier = Modifier.fillMaxWidth(),
+                colors = ChipDefaults.chipColors(backgroundColor = Yellow, contentColor = Black),
+                label = { Text("CONNECT", fontWeight = FontWeight.Bold) },
+            )
+        }
+        item {
+            Chip(
+                onClick = onReady,
+                modifier = Modifier.fillMaxWidth(),
+                colors = ChipDefaults.chipColors(backgroundColor = DarkGrey, contentColor = White),
+                label = { Text("USE WATCH SPEAKER") },
+            )
+        }
+    }
+}

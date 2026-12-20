@@ -1,0 +1,47 @@
+name: Watch build
+# The Wear OS watch app (wear/). Manual only, like the phone build. Adds yourfeed-watch.apk to the
+# "test-build" release next to yourfeed.apk.
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: wear-build
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.14.3
+      - name: Signing key (same release key as the phone app)
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          # The watch app must be signed with the phone app's key: Android only lets the two talk if both match
+          if [ -z "$KS_B64" ] || [ -z "$KS_PASS" ]; then echo "::error::The release key secrets are missing"; exit 1; fi
+          echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+          echo "KS_FILE=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
+          echo "KS_PASS=$KS_PASS" >> "$GITHUB_ENV"
+      - name: Build the watch app
+        working-directory: wear
+        run: |
+          for n in 1 2 3; do gradle assembleRelease --no-daemon --stacktrace && break; [ $n = 3 ] && exit 1; echo "Build attempt $n failed, retrying"; sleep 20; done
+          cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/yourfeed-watch.apk"
+          AAPT=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)aapt2
+          "$AAPT" dump badging "$GITHUB_WORKSPACE/yourfeed-watch.apk" | grep -E "^package:|uses-feature: name='android.hardware.type.watch'"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: yourfeed-watch
+          path: yourfeed-watch.apk
+      - name: Add to the "test-build" download
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload test-build yourfeed-watch.apk --clobber
