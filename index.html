@@ -966,6 +966,9 @@ button.og-src{display:block;width:100%;text-align:left;background:none;border:0;
 .oge-main{background:#000;color:#fff;font:400 24px var(--og-disp)}
 .oge-acts{display:flex!important;flex-wrap:nowrap!important;gap:6px}
 .oge-acts .og-b{color:#000;flex:1 1 auto;min-width:0;height:48px;padding:0 4px;font-size:11px;letter-spacing:0;white-space:nowrap;justify-content:center;text-align:center;box-sizing:border-box;margin:0}
+.oge-watch{display:flex;width:100%;margin-top:8px;height:48px;justify-content:center;align-items:center;background:#000!important;color:var(--og-paper)!important;border-color:#000!important}
+.oge-watch.on{background:var(--og-hot)!important;color:#000!important}
+.oge-watch[hidden]{display:none}
 @media (max-width:359px){.oge-acts{gap:4px}.oge-acts .og-b{font-size:10px;padding:0 2px}}
 .og-b.og-dl.on{background:#000;color:var(--og-paper);border-color:#000}
 .oge-notes{border-top:3px solid #000;margin-top:22px;padding-top:12px}
@@ -4065,7 +4068,9 @@ function ogSheet(it){
       if (played){ pod.played.delete(it.id); store.set("yf.played", [...pod.played]); }
       else { if (pod.item && pod.item.id === it.id) pod.audio.pause(); markPlayed(it.id); }
       refreshPodTags(); renderList(); toast(played ? "MARKED NOT PLAYED" : "MARKED PLAYED");
-    });  } else {
+    });
+    if (watch.link && (watch.connected || watch.on.has(it.id)))
+      add(watch.on.has(it.id) ? "REMOVE FROM WATCH" : "SEND TO WATCH", () => watch.on.has(it.id) ? removeFromWatch(it) : sendToWatch(it));  } else {
     // Articles and videos: the same choice, kept in the read list (opened / watched); the slab turns white once done
     const done = state.read.has(it.id), word = it.videoId || typeOf(it) === "videos" ? "WATCHED" : "READ";
     add(done ? "MARK NOT " + word : "MARK " + word, () => {
@@ -4285,6 +4290,7 @@ function ogEpisode(it){
   const web = [it.link && it.link !== it.audioUrl ? it.link : "", f.site || ""].find(u => /^https?:\/\//i.test(u) && !(isPrivateFeed(f) && isPrivateUrl(u)));
   if (web){ const w = el("button", "og-b", "WEBSITE"); w.type = "button"; w.onclick = () => openOutside(web); acts.append(w); }
   ep.append(back, art, pub, el("h1", "oge-title", it.title || ""), meta, sw, tr, acts);
+  if (watch.link && it.audioUrl){ ep.append(ogWatchBtn(it)); checkWatch(); }
   // Episode notes: paragraphs, line breaks, lists and links only
   const notes = (it.summary || "").trim();
   if (notes || it.full){
@@ -4554,7 +4560,7 @@ function ogCard(it){
     : t === "conversations" ? "TALK" : t === "topics" ? "TOPIC" : "READ";
   const left = st && st.pos && st.left ? String(st.left).toUpperCase() + " LEFT" : "";
   const doneWord = done && !isPod ? (it.videoId ? "WATCHED" : "OPENED") : "";
-  const tag = [ogAgo(it.date || it.seen), kind, left || (len ? (it.videoId ? clockLen(len) : minsLen(len).toUpperCase()) : ""), isPod && isDownloaded(it.id) ? "DOWNLOADED" : "", doneWord].filter(Boolean).join(" / ");
+  const tag = [ogAgo(it.date || it.seen), kind, left || (len ? (it.videoId ? clockLen(len) : minsLen(len).toUpperCase()) : ""), isPod && isDownloaded(it.id) ? "DOWNLOADED" : "", isPod && watch.on.has(it.id) ? "ON WATCH" : "", doneWord].filter(Boolean).join(" / ");
   a.append(el("div", "og-tag", tag));
   const link = el(it.link ? "a" : "span", "cardlink");
   if (it.link){ link.href = it.link; link.target = "_blank"; link.rel = "noopener noreferrer"; }
@@ -6953,6 +6959,10 @@ const FS = () => IS_APP && window.Capacitor && window.Capacitor.Plugins && windo
 const FT = () => IS_APP && window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.FileTransfer;
 const CAN_DOWNLOAD = !!(IS_APP && window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Filesystem && (window.Capacitor.Plugins.FileTransfer || window.Capacitor.Plugins.Filesystem.downloadFile));
 const dl = {list: store.get("yf.downloads", {}), busy: {}, failed: {}};
+// The YourFeed watch app (Wear OS): episodes sent from here play on the watch without the phone. The Android app
+// talks to the watch through YFNative (MainActivity → WatchLink.java); answers come back through window.yfWatch.
+const watch = {link: !!(window.YFNative && window.YFNative.watchStatus), connected: false, name: "",
+  on: new Set(store.get("yf.onWatch", [])), busy: {}, failed: {}, arm: {}};
 state.dlWifi = store.get("yf.dlWifi", true); state.dlAutoDelete = store.get("yf.dlAutoDelete", true);
 const saveDl = () => store.set("yf.downloads", dl.list);
 const isDownloaded = id => !!dl.list[id];
@@ -7038,7 +7048,97 @@ function paintDl(b, id){
   b.setAttribute("aria-label", busy != null ? `Downloading, ${busy} percent` : isDownloaded(id) ? "Downloaded. Tap to remove the download" : "Download for offline listening");
   b.classList.toggle("on", isDownloaded(id));
 }
-function refreshDlButtons(id){ document.querySelectorAll(`[data-dl-for="${CSS.escape(id)}"]`).forEach(b => paintDl(b, id)); }
+function refreshDlButtons(id){ document.querySelectorAll(`[data-dl-for="${CSS.escape(id)}"]`).forEach(b => paintDl(b, id)); refreshWatchButtons(id); }
+
+// ---- Send to watch ---------------------------------------------------------------------------------------------
+// SEND TO WATCH (episode page, long-press sheet): downloads the episode first if it isn't on the phone, then sends
+// the file and its details; the watch answers "saved" and the button reads ON WATCH (tap twice to remove it there).
+function saveOnWatch(){ store.set("yf.onWatch", [...watch.on]); }
+function checkWatch(){ if (watch.link) try{ window.YFNative.watchStatus(); }catch(e){ logError(e); } }
+function watchWord(id){
+  if (dl.busy[id] != null && watch.busy[id] === -1) return "DOWNLOADING " + dl.busy[id] + "%";
+  if (watch.busy[id] != null) return watch.busy[id] >= 100 ? "FINISHING…" : watch.busy[id] === -1 ? "DOWNLOADING…" : "SENDING " + watch.busy[id] + "%";
+  if (watch.on.has(id)) return watch.arm[id] ? "REMOVE FROM WATCH?" : "ON WATCH";
+  return watch.failed[id] ? "RETRY SEND TO WATCH" : "SEND TO WATCH";
+}
+function paintWatch(b, id){
+  const show = watch.link && (watch.connected || watch.on.has(id) || watch.busy[id] != null);
+  b.hidden = !show;
+  b.textContent = watchWord(id);
+  b.classList.toggle("on", watch.on.has(id));
+  b.setAttribute("aria-label", watchWord(id).toLowerCase());
+}
+function refreshWatchButtons(id){
+  document.querySelectorAll(id ? `[data-watch-for="${CSS.escape(id)}"]` : "[data-watch-for]").forEach(b => paintWatch(b, b.dataset.watchFor));
+}
+function ogWatchBtn(it){
+  const b = el("button", "og-b oge-watch"); b.type = "button"; b.dataset.watchFor = it.id;
+  b.onclick = e => {
+    e.preventDefault(); e.stopPropagation();
+    if (watch.busy[it.id] != null) return;
+    if (watch.on.has(it.id)){
+      if (!watch.arm[it.id]){ watch.arm[it.id] = setTimeout(() => { delete watch.arm[it.id]; refreshWatchButtons(it.id); }, 3000); refreshWatchButtons(it.id); return; }
+      clearTimeout(watch.arm[it.id]); delete watch.arm[it.id]; removeFromWatch(it); return;
+    }
+    sendToWatch(it);
+  };
+  paintWatch(b, it.id); return b;
+}
+async function sendToWatch(it){
+  if (!watch.link || watch.busy[it.id] != null) return;
+  delete watch.failed[it.id];
+  if (!isDownloaded(it.id)){
+    // Downloaded on the phone first (Wi-Fi-only rule still applies), then sent
+    watch.busy[it.id] = -1; refreshWatchButtons(it.id);
+    await downloadEpisode(it);
+    if (!isDownloaded(it.id)){ delete watch.busy[it.id]; refreshWatchButtons(it.id); return; }
+  }
+  const f = feedById(it.feedId), d = dl.list[it.id];
+  const meta = {
+    id: it.id, path: d.path, title: it.title || "", show: (f && f.title) || "",
+    lengthMs: Math.round((itemDur(it) || 0) * 1000),
+    posMs: pod.played.has(it.id) ? 0 : Math.round((pod.pos[it.id] || 0) * 1000),
+    startMs: Math.round(startPoint(f) * 1000),
+  };
+  watch.busy[it.id] = 0; refreshWatchButtons(it.id);
+  try{ window.YFNative.sendToWatch(JSON.stringify(meta)); }
+  catch(e){ logError(e); delete watch.busy[it.id]; watch.failed[it.id] = 1; refreshWatchButtons(it.id); toast("COULDN'T SEND TO WATCH"); }
+}
+function removeFromWatch(it){
+  try{ window.YFNative.removeFromWatch(it.id); }catch(e){ logError(e); }
+  watch.on.delete(it.id); saveOnWatch(); refreshWatchButtons(it.id); refreshPodTags(); renderList();
+  toast("REMOVED FROM WATCH");
+}
+// Answers from the watch (via MainActivity): status, list, progress, sent, saved, removed, failed
+window.yfWatch = ev => {
+  try{
+    const id = ev.id;
+    if (ev.type === "status"){
+      watch.connected = !!ev.connected; watch.name = ev.name || "";
+      refreshWatchButtons();
+    } else if (ev.type === "list"){
+      watch.connected = true;
+      watch.on = new Set(ev.ids || []); saveOnWatch(); refreshWatchButtons(); refreshPodTags(); renderList();
+    } else if (ev.type === "progress"){
+      watch.busy[id] = Math.max(0, Math.min(100, ev.pct | 0)); refreshWatchButtons(id);
+    } else if (ev.type === "sent"){
+      watch.busy[id] = 100; refreshWatchButtons(id);
+    } else if (ev.type === "saved"){
+      delete watch.busy[id]; watch.on.add(id); saveOnWatch(); refreshWatchButtons(id); refreshPodTags(); renderList();
+      const it = itemById(id); toast("ON YOUR WATCH" + (it && it.title ? ": " + it.title : ""));
+    } else if (ev.type === "removed"){
+      watch.on.delete(id); saveOnWatch(); refreshWatchButtons(id); refreshPodTags(); renderList();
+    } else if (ev.type === "failed"){
+      delete watch.busy[id]; watch.failed[id] = 1; refreshWatchButtons(id);
+      toast("COULDN'T SEND TO WATCH" + (ev.why ? " · " + String(ev.why).toUpperCase().slice(0, 60) : ""));
+      logError(new Error("Send to watch failed: " + (ev.why || "unknown")));
+    }
+  }catch(e){ logError(e); }
+};
+if (watch.link){
+  setTimeout(checkWatch, 4000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) checkWatch(); });
+}
 function renderDlSummary(){
   const box = $("#dlSummary"); if (!box) return;
   const ids = Object.keys(dl.list), mb = Math.round(ids.reduce((n, id) => n + (dl.list[id].size || 0), 0) / 1048576);

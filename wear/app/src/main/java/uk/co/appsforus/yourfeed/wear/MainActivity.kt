@@ -6,7 +6,11 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -135,13 +139,22 @@ private fun App(c: MediaController?, cameBack: Boolean, handled: () -> Unit) {
     }
     SwipeDismissableNavHost(navController = nav, startDestination = "list") {
         composable("list") {
-            EpisodeList(c) { e ->
+            EpisodeList(c, open = { e ->
                 if (hasHeadphones(ctx) || c?.currentMediaItem?.mediaId == e.id) { start(ctx, c, e); nav.navigate("player") }
                 else nav.navigate("headphones/${e.id}")
-            }
+            }, askRemove = { e -> nav.navigate("remove/${android.net.Uri.encode(e.id)}") })
         }
         composable("player") { PlayerScreen(c) { nav.navigate("volume") } }
         composable("volume") { VolumeScreen() }
+        composable("remove/{id}") { entry ->
+            val id = entry.arguments?.getString("id") ?: ""
+            RemoveScreen(Episodes.byId(ctx, id)?.title ?: "") {
+                if (c?.currentMediaItem?.mediaId == id) { c.stop(); c.clearMediaItems() }
+                Store.remove(ctx, id)
+                tellPhone(ctx, "/yf/removed", id)
+                nav.popBackStack()
+            }
+        }
         composable("headphones/{id}") { entry ->
             val e = Episodes.byId(ctx, entry.arguments?.getString("id"))
             HeadphonesScreen(
@@ -156,11 +169,13 @@ private fun clock(ms: Long): String {
     return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s % 3600 / 60, s % 60) else "%d:%02d".format(s / 60, s % 60)
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun EpisodeList(c: MediaController?, open: (Episode) -> Unit) {
+private fun EpisodeList(c: MediaController?, open: (Episode) -> Unit, askRemove: (Episode) -> Unit) {
     val ctx = LocalContext.current
     val now = rememberNow(c)
-    val list = remember { Episodes.all(ctx) }
+    // Read again on every redraw (twice a second), so episodes arriving from the phone appear by themselves
+    val list = Episodes.all(ctx)
     val state = rememberScalingLazyListState()
     ScalingLazyColumn(
         modifier = Modifier.fillMaxSize().background(Black),
@@ -178,17 +193,25 @@ private fun EpisodeList(c: MediaController?, open: (Episode) -> Unit) {
                 pos > 0 -> "${((e.lengthMs - pos).coerceAtLeast(0) / 60_000) + 1} MIN LEFT"
                 else -> "NEW · ${e.lengthMs / 60_000} MIN"
             }
-            Chip(
-                onClick = { open(e) },
-                modifier = Modifier.fillMaxWidth(),
-                colors = ChipDefaults.chipColors(backgroundColor = DarkGrey, contentColor = White, secondaryContentColor = Yellow),
-                label = { Text(e.title, maxLines = 2, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Bold) },
-                secondaryLabel = { Text("${e.show} · $tag", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-            )
+            // Tap plays; a long press offers to remove it from the watch
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(26.dp))
+                    .background(DarkGrey)
+                    .combinedClickable(onClick = { open(e) }, onLongClick = { if (e.id != "yf-test-tones") askRemove(e) })
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+            ) {
+                Column {
+                    Text(e.title, color = White, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text("${e.show} · $tag", color = Yellow, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
         }
         item {
             Text(
-                "Sending episodes from your phone comes in the next test build.",
+                if (list.size == 1 && list[0].id == "yf-test-tones") "Send episodes from YourFeed on your phone: open an episode and tap SEND TO WATCH."
+                else "Hold an episode to remove it from the watch.",
                 color = Grey, fontSize = 12.sp, textAlign = TextAlign.Center,
                 modifier = Modifier.padding(top = 8.dp, start = 12.dp, end = 12.dp),
             )
@@ -382,5 +405,38 @@ private fun VolumeScreen() {
             Spacer(Modifier.height(6.dp))
             Text("Swipe right to go back", color = Grey, fontSize = 11.sp)
         }
+    }
+}
+
+/** Tells the phone app (every connected phone) something changed here, e.g. an episode removed on the watch. */
+fun tellPhone(ctx: android.content.Context, path: String, body: String) {
+    val w = com.google.android.gms.wearable.Wearable.getNodeClient(ctx)
+    w.connectedNodes.addOnSuccessListener { nodes ->
+        nodes.forEach { com.google.android.gms.wearable.Wearable.getMessageClient(ctx).sendMessage(it.id, path, body.toByteArray(Charsets.UTF_8)) }
+    }
+}
+
+@Composable
+private fun RemoveScreen(title: String, remove: () -> Unit) {
+    val state = rememberScalingLazyListState()
+    ScalingLazyColumn(
+        modifier = Modifier.fillMaxSize().background(Black),
+        state = state,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        item { Text("REMOVE FROM WATCH?", color = Yellow, fontWeight = FontWeight.Black, fontSize = 14.sp, textAlign = TextAlign.Center) }
+        item {
+            Text(title, color = White, fontSize = 13.sp, textAlign = TextAlign.Center, maxLines = 3, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 8.dp))
+        }
+        item {
+            Chip(
+                onClick = remove,
+                modifier = Modifier.fillMaxWidth(),
+                colors = ChipDefaults.chipColors(backgroundColor = Yellow, contentColor = Black),
+                label = { Text("REMOVE", fontWeight = FontWeight.Bold) },
+            )
+        }
+        item { Text("Swipe right to keep it", color = Grey, fontSize = 11.sp) }
     }
 }

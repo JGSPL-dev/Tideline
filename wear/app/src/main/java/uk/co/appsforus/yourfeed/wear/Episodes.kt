@@ -1,6 +1,10 @@
 package uk.co.appsforus.yourfeed.wear
 
 import android.content.Context
+import android.net.Uri
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
@@ -9,15 +13,16 @@ import androidx.media3.common.Player
 data class Episode(val id: String, val title: String, val show: String, val uri: String, val lengthMs: Long)
 
 object Episodes {
-    fun all(ctx: Context): List<Episode> = listOf(
-        Episode(
-            id = "yf-test-tones",
-            title = "Test tones",
-            show = "YourFeed",
-            uri = "android.resource://${ctx.packageName}/${R.raw.test_episode}",
-            lengthMs = 5 * 60_000L,
-        )
+    private fun testEpisode(ctx: Context) = Episode(
+        id = "yf-test-tones",
+        title = "Test tones",
+        show = "YourFeed",
+        uri = "android.resource://${ctx.packageName}/${R.raw.test_episode}",
+        lengthMs = 5 * 60_000L,
     )
+
+    /** Episodes sent from the phone (newest first); the test tones only while there are none. */
+    fun all(ctx: Context): List<Episode> = Store.list(ctx).ifEmpty { listOf(testEpisode(ctx)) }
 
     fun byId(ctx: Context, id: String?): Episode? = all(ctx).firstOrNull { it.id == id }
 
@@ -45,7 +50,78 @@ object Places {
         prefs(ctx).edit().putLong("pos_$id", pos).putLong("at_$id", System.currentTimeMillis()).putBoolean("played_$id", false).apply()
     }
 
+    fun set(ctx: Context, id: String, posMs: Long) {
+        prefs(ctx).edit().putLong("pos_$id", posMs).putLong("at_$id", System.currentTimeMillis()).apply()
+    }
+
     fun finished(ctx: Context, id: String) {
         prefs(ctx).edit().putLong("pos_$id", 0L).putLong("at_$id", System.currentTimeMillis()).putBoolean("played_$id", true).apply()
+    }
+}
+
+/**
+ * Episodes received from the phone: files in the app's own storage (episodes/<key>), details in preferences
+ * "episodes" as a JSON list. An episode's details ("/yf/meta") and its file arrive separately; `finish` adds it
+ * once both are in.
+ */
+object Store {
+    private fun prefs(ctx: Context) = ctx.getSharedPreferences("episodes", Context.MODE_PRIVATE)
+
+    fun fileFor(ctx: Context, key: String) = File(File(ctx.filesDir, "episodes"), key.filter { it.isLetterOrDigit() })
+
+    private fun saved(ctx: Context): JSONArray = try { JSONArray(prefs(ctx).getString("list", "[]")) } catch (e: Exception) { JSONArray() }
+
+    fun list(ctx: Context): List<Episode> {
+        val a = saved(ctx)
+        return (0 until a.length()).mapNotNull { i ->
+            val o = a.optJSONObject(i) ?: return@mapNotNull null
+            val f = fileFor(ctx, o.optString("key"))
+            if (!f.isFile) return@mapNotNull null
+            Episode(o.optString("id"), o.optString("title"), o.optString("show"), Uri.fromFile(f).toString(), o.optLong("lengthMs"))
+        }
+    }
+
+    @Synchronized fun putMeta(ctx: Context, meta: JSONObject) {
+        prefs(ctx).edit().putString("meta_" + meta.getString("key"), meta.toString()).apply()
+    }
+
+    fun metaId(ctx: Context, key: String): String? =
+        prefs(ctx).getString("meta_$key", null)?.let { runCatching { JSONObject(it).optString("id") }.getOrNull() }
+
+    fun metaBytes(ctx: Context, key: String): Long =
+        prefs(ctx).getString("meta_$key", null)?.let { runCatching { JSONObject(it).optLong("bytes") }.getOrNull() } ?: 0L
+
+    @Synchronized fun fileDone(ctx: Context, key: String) { prefs(ctx).edit().putBoolean("done_$key", true).commit() }
+
+    /** Adds the episode once both its details and its file are in; returns its id (to tell the phone), else null. */
+    @Synchronized fun finish(ctx: Context, key: String): String? {
+        val p = prefs(ctx)
+        val metaText = p.getString("meta_$key", null) ?: return null
+        if (!p.getBoolean("done_$key", false)) return null
+        val meta = JSONObject(metaText)
+        val id = meta.getString("id")
+        val a = saved(ctx)
+        val keep = JSONArray().put(JSONObject()
+            .put("id", id).put("key", key)
+            .put("title", meta.optString("title")).put("show", meta.optString("show"))
+            .put("lengthMs", meta.optLong("lengthMs")).put("added", System.currentTimeMillis()))
+        for (i in 0 until a.length()) a.optJSONObject(i)?.let { if (it.optString("id") != id) keep.put(it) }
+        p.edit().putString("list", keep.toString()).remove("meta_$key").remove("done_$key").commit()
+        // Start where the phone had got to, else at the show's starting point, unless the watch already has a place
+        if (Places.position(ctx, id) == 0L) {
+            val start = meta.optLong("posMs").takeIf { it > 0 } ?: meta.optLong("startMs")
+            if (start > 0) Places.set(ctx, id, start)
+        }
+        return id
+    }
+
+    @Synchronized fun remove(ctx: Context, id: String) {
+        val a = saved(ctx)
+        val keep = JSONArray()
+        for (i in 0 until a.length()) {
+            val o = a.optJSONObject(i) ?: continue
+            if (o.optString("id") == id) fileFor(ctx, o.optString("key")).delete() else keep.put(o)
+        }
+        prefs(ctx).edit().putString("list", keep.toString()).commit()
     }
 }

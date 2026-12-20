@@ -1,0 +1,66 @@
+package uk.co.appsforus.yourfeed.wear
+
+import android.net.Uri
+import com.google.android.gms.wearable.ChannelClient
+import com.google.android.gms.wearable.MessageEvent
+import com.google.android.gms.wearable.Wearable
+import com.google.android.gms.wearable.WearableListenerService
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * Receives episodes from the phone app (app/native/WatchLink.java). An episode arrives as a "/yf/meta" message
+ * with its details and a "/yf/episode/<key>" channel carrying the file, in either order; once both are in, it joins
+ * the list and the phone is told "/yf/saved" so its button reads ON WATCH.
+ */
+class LinkService : WearableListenerService() {
+
+    private fun reply(node: String, path: String, body: String) {
+        Wearable.getMessageClient(this).sendMessage(node, path, body.toByteArray(Charsets.UTF_8))
+    }
+
+    override fun onMessageReceived(e: MessageEvent) {
+        val body = String(e.data, Charsets.UTF_8)
+        when (e.path) {
+            "/yf/meta" -> {
+                val meta = JSONObject(body)
+                Store.putMeta(this, meta)
+                Store.finish(this, meta.getString("key"))?.let { reply(e.sourceNodeId, "/yf/saved", it) }
+            }
+            "/yf/remove" -> {
+                Store.remove(this, body)
+                reply(e.sourceNodeId, "/yf/removed", body)
+            }
+            "/yf/list" -> reply(e.sourceNodeId, "/yf/episodes", JSONArray(Store.list(this).map { it.id }).toString())
+        }
+    }
+
+    override fun onChannelOpened(channel: ChannelClient.Channel) {
+        if (!channel.path.startsWith("/yf/episode/")) return
+        val key = channel.path.removePrefix("/yf/episode/")
+        val f = Store.fileFor(this, key)
+        f.parentFile?.mkdirs()
+        // Leave at least 50 MB free on the watch
+        val need = Store.metaBytes(this, key)
+        if (need > 0 && filesDir.usableSpace < need + 50L * 1024 * 1024) {
+            Wearable.getChannelClient(this).close(channel)
+            reply(channel.nodeId, "/yf/failed", JSONObject().put("id", Store.metaId(this, key) ?: "").put("why", "the watch is full").toString())
+            return
+        }
+        Wearable.getChannelClient(this).receiveFile(channel, Uri.fromFile(f), false)
+    }
+
+    override fun onInputClosed(channel: ChannelClient.Channel, closeReason: Int, appSpecificErrorCode: Int) {
+        if (!channel.path.startsWith("/yf/episode/")) return
+        val key = channel.path.removePrefix("/yf/episode/")
+        val f = Store.fileFor(this, key)
+        if (closeReason == ChannelClient.ChannelCallback.CLOSE_REASON_NORMAL && f.length() > 0) {
+            Store.fileDone(this, key)
+            Store.finish(this, key)?.let { reply(channel.nodeId, "/yf/saved", it) }
+        } else {
+            f.delete()
+            val id = Store.metaId(this, key) ?: ""
+            reply(channel.nodeId, "/yf/failed", JSONObject().put("id", id).put("why", "the transfer was interrupted").toString())
+        }
+    }
+}

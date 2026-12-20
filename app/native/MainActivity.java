@@ -106,6 +106,13 @@ public class MainActivity extends BridgeActivity {
             }
 
             // What the last Android-side crash was (see onCreate), once; "" if there wasn't one
+            // The YourFeed watch app (WatchLink.java): answers arrive in the page as window.yfWatch(...)
+            @JavascriptInterface
+            public void watchStatus() { WatchLink w = watchLink(); if (w != null) w.status(); }
+            @JavascriptInterface
+            public void sendToWatch(String json) { WatchLink w = watchLink(); if (w != null) w.send(json); }
+            @JavascriptInterface
+            public void removeFromWatch(String id) { WatchLink w = watchLink(); if (w != null) w.remove(id); }
             @JavascriptInterface
             public String takeCrash() {
                 SharedPreferences prefs = getSharedPreferences("yourfeed", Context.MODE_PRIVATE);
@@ -260,8 +267,22 @@ public class MainActivity extends BridgeActivity {
     }
 
     @Override
+    private WatchLink watch;
+    // Made on first use; Google Play services may be missing (then the page just never hears from a watch)
+    private synchronized WatchLink watchLink() {
+        if (watch == null) {
+            try {
+                watch = new WatchLink(this, js -> runOnUiThread(() -> {
+                    try { if (bridge != null) bridge.getWebView().evaluateJavascript(js, null); } catch (Throwable ignored) {}
+                }));
+            } catch (Throwable e) { Log.w("YourFeed", "Watch link unavailable", e); }
+        }
+        return watch;
+    }
+
     public void onDestroy() {
         if (noisy != null) { try { unregisterReceiver(noisy); } catch (Exception ignored) {} noisy = null; }
+        if (watch != null) { watch.close(); watch = null; }
         super.onDestroy();
     }
 }
