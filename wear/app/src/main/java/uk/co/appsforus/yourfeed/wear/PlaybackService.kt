@@ -22,6 +22,17 @@ class PlaybackService : MediaSessionService() {
         /** Id of the episode playing right now (its place on the watch is the newest, so the phone's isn't taken). */
         fun playingId(): String? = current?.playing
 
+        /** Unloads an episode if it is loaded and not playing (before it is removed). Returns false if it is playing. */
+        fun unload(id: String): Boolean {
+            val s = current ?: return true
+            if (s.playing == id) return false
+            s.ticker.post {
+                val p = s.session?.player ?: return@post
+                if (p.currentMediaItem?.mediaId == id && !p.isPlaying) p.clearMediaItems()
+            }
+            return true
+        }
+
         /** Moves a loaded but paused episode to a place that came from the phone. */
         fun moveTo(id: String, posMs: Long) {
             val s = current ?: return
@@ -68,7 +79,15 @@ class PlaybackService : MediaSessionService() {
             }
 
             override fun onPlaybackStateChanged(state: Int) {
-                if (state == Player.STATE_ENDED) player.currentMediaItem?.mediaId?.let { Places.finished(this@PlaybackService, it); sendPlace(it) }
+                if (state == Player.STATE_ENDED) player.currentMediaItem?.mediaId?.let { id ->
+                    Places.finished(this@PlaybackService, id); sendPlace(id)
+                    // Played to the end: off the watch, if the phone's setting says so (on unless turned off)
+                    if (id != "yf-test-tones" && Settings.autoRemove(this@PlaybackService)) {
+                        player.clearMediaItems()
+                        Store.remove(this@PlaybackService, id)
+                        runCatching { tellPhone(this@PlaybackService, "/yf/removed", id) }
+                    }
+                }
             }
         })
         val open = PendingIntent.getActivity(

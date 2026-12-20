@@ -38,14 +38,23 @@ class LinkService : WearableListenerService() {
                 reply(e.sourceNodeId, "/yf/removed", body)
             }
             "/yf/sync" -> {
-                // The phone's places for episodes on the watch: the most recent change wins. Then the watch's own go back.
-                val a = runCatching { JSONArray(body) }.getOrDefault(JSONArray())
+                // The phone's places for episodes on the watch ({places, autoRemove}; older phones sent just the list):
+                // the most recent change wins. Then the watch's own go back.
+                val obj = runCatching { JSONObject(body) }.getOrNull()
+                val a = obj?.optJSONArray("places") ?: runCatching { JSONArray(body) }.getOrDefault(JSONArray())
+                if (obj != null && obj.has("autoRemove")) Settings.setAutoRemove(this, obj.optBoolean("autoRemove", true))
                 val playing = PlaybackService.playingId()
                 for (i in 0 until a.length()) {
                     val o = a.optJSONObject(i) ?: continue
                     val id = o.optString("id")
                     if (id == playing) continue
                     if (Places.merge(this, o)) PlaybackService.moveTo(id, Places.position(this, id))
+                }
+                // Played (here or on the phone) and the phone says to tidy up: remove it from the watch
+                if (Settings.autoRemove(this)) {
+                    Store.list(this).filter { Places.played(this, it.id) && it.id != playing }.forEach { ep ->
+                        if (PlaybackService.unload(ep.id)) { Store.remove(this, ep.id); reply(e.sourceNodeId, "/yf/removed", ep.id) }
+                    }
                 }
                 reply(e.sourceNodeId, "/yf/places", Places.export(this, Store.list(this).map { it.id }).toString())
             }

@@ -80,6 +80,13 @@ object Places {
     }
 }
 
+/** Choices made on the phone (Settings → Content → Watch), sent with each place sync. */
+object Settings {
+    private fun prefs(ctx: Context) = ctx.getSharedPreferences("settings", Context.MODE_PRIVATE)
+    fun autoRemove(ctx: Context): Boolean = prefs(ctx).getBoolean("autoRemove", true)
+    fun setAutoRemove(ctx: Context, on: Boolean) { prefs(ctx).edit().putBoolean("autoRemove", on).apply() }
+}
+
 /**
  * Episodes received from the phone: files in the app's own storage (episodes/<key>), details in preferences
  * "episodes" as a JSON list. An episode's details ("/yf/meta") and its file arrive separately; `finish` adds it
@@ -150,6 +157,8 @@ object Store {
         }
         return id
     }
+
+    fun has(ctx: Context, id: String): Boolean = list(ctx).any { it.id == id }
 
     @Synchronized fun remove(ctx: Context, id: String) {
         val a = saved(ctx)

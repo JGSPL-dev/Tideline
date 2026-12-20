@@ -11,7 +11,8 @@ def test_watch_place_newer_wins(app):
     p.wait_for_function("!!window.yfWatch")
     p.evaluate("yfWatch({type:'list', ids:['ep1','ep2']})")
     sent = p.evaluate("__sync[0]")
-    assert {x["id"]: x["posMs"] for x in sent} == {"ep1": 60000, "ep2": 300000}
+    assert sent["autoRemove"] is True
+    assert {x["id"]: x["posMs"] for x in sent["places"]} == {"ep1": 60000, "ep2": 300000}
     p.evaluate("yfWatch({type:'places', places:[{id:'ep1',posMs:1234000,at:5000,played:false},"
                "{id:'ep2',posMs:10000,at:5000,played:false}]})")
     pos = p.evaluate("JSON.parse(localStorage.getItem('tl.podPos'))")
@@ -19,3 +20,17 @@ def test_watch_place_newer_wins(app):
     assert pos["ep2"] == 300, "the phone's newer place is kept"
     p.evaluate("yfWatch({type:'places', places:[{id:'ep1',posMs:0,at:6000,played:true}]})")
     assert "ep1" in p.evaluate("JSON.parse(localStorage.getItem('yf.played'))")
+
+def test_watch_settings_and_removed(app):
+    a = app(init=INIT, storage={"yf.onWatch": json.dumps(["ep1", "ep2"])})
+    p = a.page
+    p.wait_for_function("!!window.yfWatch")
+    p.evaluate("yfWatch({type:'status', connected:true, name:'Galaxy Watch Ultra'})")
+    assert not p.evaluate("document.getElementById('watchSettings').hidden")
+    assert "Galaxy Watch Ultra" in p.inner_text("#watchState")
+    assert "2 episodes" in p.inner_text("#watchCount")
+    p.evaluate("yfWatch({type:'removed', id:'ep1'})")
+    assert "1 episode on" in p.inner_text("#watchCount")
+    p.evaluate("document.getElementById('watchAutoRemove').click()")
+    assert p.evaluate("JSON.parse(localStorage.getItem('yf.watchAutoRemove'))") is False
+    assert p.evaluate("__sync.at(-1).autoRemove") is False

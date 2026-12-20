@@ -7,6 +7,19 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -64,12 +77,61 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.guava.await
 import kotlinx.coroutines.launch
 
-// YourFeed colours: yellow, black, white
+// YourFeed brand: yellow #FFE600, black and white, with the hot pink of the Colourful look. Anton for headlines,
+// Space Mono for labels and tags (the same fonts as the phone app, in res/font). Square blocks, not rounded pills.
 private val Yellow = Color(0xFFFFE600)
+private val Hot = Color(0xFFFF6FB5)
 private val Black = Color(0xFF000000)
 private val White = Color(0xFFFFFFFF)
-private val Grey = Color(0xFFB0B0B0)
-private val DarkGrey = Color(0xFF2A2A2A)
+private val Grey = Color(0xFF9A9A9A)
+private val DarkGrey = Color(0xFF222222)
+private val Anton = FontFamily(Font(R.font.anton))
+private val Mono = FontFamily(Font(R.font.space_mono), Font(R.font.space_mono_bold, FontWeight.Bold))
+private val Sharp: Shape = RoundedCornerShape(3.dp)
+
+/** A headline in Anton capitals. */
+@Composable
+private fun Head(text: String, color: Color = White, size: TextUnit = 16.sp, lines: Int = 2, modifier: Modifier = Modifier, align: TextAlign? = null) =
+    Text(text.uppercase(), color = color, fontFamily = Anton, fontSize = size, lineHeight = size * 1.08f, maxLines = lines,
+        overflow = TextOverflow.Ellipsis, modifier = modifier, textAlign = align)
+
+/** A label or tag in Space Mono. */
+@Composable
+private fun Label(text: String, color: Color = White, size: TextUnit = 11.sp, bold: Boolean = true, modifier: Modifier = Modifier, align: TextAlign? = null, lines: Int = 1) =
+    Text(text, color = color, fontFamily = Mono, fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal, fontSize = size,
+        letterSpacing = 0.5.sp, maxLines = lines, overflow = TextOverflow.Ellipsis, modifier = modifier, textAlign = align)
+
+/** A square YourFeed button: a coloured block with a word (or a drawing) in it. */
+@Composable
+private fun Block(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    bg: Color = Yellow,
+    fg: Color = Black,
+    border: Color? = null,
+    content: @Composable () -> Unit,
+) {
+    Box(
+        modifier = modifier
+            .clip(Sharp)
+            .background(bg)
+            .then(if (border != null) Modifier.border(2.dp, border, Sharp) else Modifier)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { content() }
+}
+
+@Composable
+private fun WordBlock(word: String, onClick: () -> Unit, modifier: Modifier = Modifier, bg: Color = Yellow, fg: Color = Black, border: Color? = null) =
+    Block(onClick, modifier.height(40.dp), bg, fg, border) { Head(word, fg, 15.sp, 1) }
+
+/** The wordmark: YOURFEED in Anton on a slightly tilted yellow block, like the phone app's rail. */
+@Composable
+private fun Wordmark() {
+    Box(Modifier.rotate(-3f).background(Yellow).padding(horizontal = 10.dp, vertical = 1.dp)) {
+        Text("YOURFEED", color = Black, fontFamily = Anton, fontSize = 20.sp, letterSpacing = 0.5.sp)
+    }
+}
 
 private val SPEEDS = listOf(1f, 1.25f, 1.5f, 2f)
 
@@ -194,51 +256,70 @@ private fun EpisodeList(open: (Episode) -> Unit, askRemove: (Episode) -> Unit) {
         modifier = Modifier.fillMaxSize().background(Black),
         state = state,
         horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        item {
-            Text("YOURFEED", color = Yellow, fontWeight = FontWeight.Black, fontSize = 18.sp, letterSpacing = 1.sp)
-        }
-        items(list) { e ->
+        item { Box(Modifier.padding(bottom = 4.dp)) { Wordmark() } }
+        items(list.size) { i ->
+            val e = list[i]
             val pos = if (now.id == e.id) now.pos else Places.position(ctx, e.id)
+            val played = Places.played(ctx, e.id) && now.id != e.id
             val tag = when {
                 now.id == e.id && now.playing -> "PLAYING"
-                Places.played(ctx, e.id) -> "PLAYED"
+                played -> "PLAYED"
                 pos > 0 -> "${((e.lengthMs - pos).coerceAtLeast(0) / 60_000) + 1} MIN LEFT"
                 else -> "NEW · ${e.lengthMs / 60_000} MIN"
+            }
+            // Slabs cycle yellow / pink / black as on the phone; played ones turn white
+            val (bg, fg, edge) = when {
+                played -> Triple(White, Color(0xFF555555), null)
+                i % 3 == 0 -> Triple(Yellow, Black, null)
+                i % 3 == 1 -> Triple(Hot, Black, null)
+                else -> Triple(Black, White, Yellow)
             }
             // Tap plays; a long press offers to remove it from the watch
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(26.dp))
-                    .background(DarkGrey)
+                    .clip(Sharp)
+                    .background(bg)
+                    .then(if (edge != null) Modifier.border(2.dp, edge, Sharp) else Modifier)
                     .combinedClickable(onClick = { open(e) }, onLongClick = { if (e.id != "yf-test-tones") askRemove(e) })
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                    .padding(horizontal = 12.dp, vertical = 9.dp),
             ) {
                 Column {
-                    Text(e.title, color = White, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text("${e.show} · $tag", color = Yellow, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Label(e.show.uppercase(), fg, 10.sp)
+                    Head(e.title, fg, 15.sp, 3)
+                    Spacer(Modifier.height(4.dp))
+                    // The tag: a small block in the slab's opposite colour
+                    Box(Modifier.background(if (fg == White) Yellow else Black).padding(horizontal = 5.dp, vertical = 1.dp)) {
+                        Label(tag, if (fg == White) Black else bg.takeIf { it != White } ?: White, 10.sp)
+                    }
                 }
             }
         }
         // Episodes the watch is still downloading
         items(Store.downloading(ctx)) { (title, pct) ->
             Box(
-                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(Black)
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                modifier = Modifier.fillMaxWidth().clip(Sharp).border(2.dp, DarkGrey, Sharp)
+                    .padding(horizontal = 12.dp, vertical = 9.dp),
             ) {
                 Column {
-                    Text(title, color = Grey, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text("DOWNLOADING $pct%", color = Yellow, fontSize = 12.sp)
+                    Head(title, Grey, 14.sp, 2)
+                    Spacer(Modifier.height(5.dp))
+                    Box(Modifier.fillMaxWidth().height(5.dp).background(DarkGrey)) {
+                        Box(Modifier.fillMaxWidth(pct.coerceIn(0, 100) / 100f).height(5.dp).background(Yellow))
+                    }
+                    Spacer(Modifier.height(3.dp))
+                    Label("DOWNLOADING $pct%", Yellow, 10.sp)
                 }
             }
         }
         item {
-            Text(
+            Label(
                 if (list.size == 1 && list[0].id == "yf-test-tones") "Send episodes from YourFeed on your phone: open an episode and tap SEND TO WATCH."
                 else "Hold an episode to remove it from the watch.",
-                color = Grey, fontSize = 12.sp, textAlign = TextAlign.Center,
-                modifier = Modifier.padding(top = 8.dp, start = 12.dp, end = 12.dp),
+                Grey, 10.sp, bold = false, align = TextAlign.Center, lines = 4,
+                modifier = Modifier.padding(top = 6.dp, start = 14.dp, end = 14.dp),
             )
         }
     }
@@ -276,40 +357,27 @@ private fun PlayerScreen(openVolume: () -> Unit) {
             endAngle = 250f,
             indicatorColor = Yellow,
             trackColor = DarkGrey,
-            strokeWidth = 6.dp,
+            strokeWidth = 7.dp,
         )
-        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(horizontal = 26.dp)) {
-            Text((e?.show ?: "YourFeed").uppercase(), color = Yellow, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-            Text(e?.title ?: "Nothing playing", color = White, fontSize = 14.sp, fontWeight = FontWeight.Bold,
-                maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(horizontal = 28.dp)) {
+            Label((e?.show ?: "YourFeed").uppercase(), Hot, 10.sp)
+            Head(e?.title ?: "Nothing playing", White, 15.sp, 2, align = TextAlign.Center)
             Spacer(Modifier.height(6.dp))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                SmallButton("-15") { Ctl.c?.seekBack() }
-                Button(
-                    onClick = { Ctl.c?.let { if (now.playing) it.pause() else it.play() } },
-                    modifier = Modifier.size(ButtonDefaults.LargeButtonSize),
-                    colors = ButtonDefaults.buttonColors(backgroundColor = Yellow, contentColor = Black),
-                ) { PlayPauseIcon(now.playing) }
-                SmallButton("+30") { Ctl.c?.seekForward() }
+                Block({ Ctl.c?.seekBack() }, Modifier.size(40.dp), DarkGrey, White) { Label("-15", White, 12.sp) }
+                Block({ Ctl.c?.let { if (now.playing) it.pause() else it.play() } }, Modifier.size(56.dp), Yellow, Black) { PlayPauseIcon(now.playing) }
+                Block({ Ctl.c?.seekForward() }, Modifier.size(40.dp), DarkGrey, White) { Label("+30", White, 12.sp) }
             }
-            Spacer(Modifier.height(4.dp))
-            Text("${clock(now.pos)} / ${clock(now.dur)}", color = Grey, fontSize = 11.sp)
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(5.dp))
+            Label("${clock(now.pos)} / ${clock(now.dur)}", Grey, 10.sp)
+            Spacer(Modifier.height(5.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 // Speed: tap to step 1X, 1.25X, 1.5X, 2X
-                Chip(
-                    onClick = { Ctl.c?.setPlaybackSpeed(nextSpeed(now.speed)) },
-                    label = { Text(speedWord(now.speed), fontSize = 12.sp, fontWeight = FontWeight.Bold) },
-                    colors = ChipDefaults.chipColors(backgroundColor = DarkGrey, contentColor = White),
-                    modifier = Modifier.height(32.dp),
-                )
+                Block({ Ctl.c?.setPlaybackSpeed(nextSpeed(now.speed)) }, Modifier.height(28.dp).width(52.dp), Black, White, White) {
+                    Label(speedWord(now.speed), White, 11.sp)
+                }
                 // Volume: its own screen with + / − (not every watch has a turning bezel)
-                Chip(
-                    onClick = openVolume,
-                    label = { Text("VOL", fontSize = 12.sp, fontWeight = FontWeight.Bold) },
-                    colors = ChipDefaults.chipColors(backgroundColor = DarkGrey, contentColor = White),
-                    modifier = Modifier.height(32.dp),
-                )
+                Block(openVolume, Modifier.height(28.dp).width(52.dp), Black, White, White) { Label("VOL", White, 11.sp) }
             }
         }
     }
@@ -318,26 +386,17 @@ private fun PlayerScreen(openVolume: () -> Unit) {
 private fun speedWord(s: Float) = if (s == s.toInt().toFloat()) "${s.toInt()}X" else "${s}X"
 private fun nextSpeed(s: Float): Float = SPEEDS[(SPEEDS.indexOfFirst { kotlin.math.abs(it - s) < 0.01f } + 1).mod(SPEEDS.size)]
 
-@Composable
-private fun SmallButton(label: String, onClick: () -> Unit) {
-    Button(
-        onClick = onClick,
-        modifier = Modifier.size(ButtonDefaults.SmallButtonSize),
-        colors = ButtonDefaults.buttonColors(backgroundColor = DarkGrey, contentColor = White),
-    ) { Text(label, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
-}
-
 /** A play triangle or pause bars, drawn so no icon library is needed. */
 @Composable
 private fun PlayPauseIcon(playing: Boolean) {
-    Canvas(Modifier.size(26.dp)) {
+    Canvas(Modifier.size(24.dp)) {
         val w = size.width
         val h = size.height
         if (playing) {
-            drawRect(Black, Offset(w * 0.18f, h * 0.1f), Size(w * 0.22f, h * 0.8f))
-            drawRect(Black, Offset(w * 0.60f, h * 0.1f), Size(w * 0.22f, h * 0.8f))
+            drawRect(Black, Offset(w * 0.16f, h * 0.08f), Size(w * 0.24f, h * 0.84f))
+            drawRect(Black, Offset(w * 0.60f, h * 0.08f), Size(w * 0.24f, h * 0.84f))
         } else {
-            val p = Path().apply { moveTo(w * 0.22f, h * 0.08f); lineTo(w * 0.9f, h * 0.5f); lineTo(w * 0.22f, h * 0.92f); close() }
+            val p = Path().apply { moveTo(w * 0.2f, h * 0.06f); lineTo(w * 0.92f, h * 0.5f); lineTo(w * 0.2f, h * 0.94f); close() }
             drawPath(p, Black)
         }
     }
@@ -355,28 +414,12 @@ private fun HeadphonesScreen(onReady: () -> Unit) {
         modifier = Modifier.fillMaxSize().background(Black),
         state = state,
         horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        item { Text("HEADPHONES", color = Yellow, fontWeight = FontWeight.Black, fontSize = 16.sp) }
-        item {
-            Text("Connect Bluetooth headphones to listen.", color = White, fontSize = 13.sp, textAlign = TextAlign.Center,
-                modifier = Modifier.padding(horizontal = 8.dp))
-        }
-        item {
-            Chip(
-                onClick = { openBluetooth(ctx) },
-                modifier = Modifier.fillMaxWidth(),
-                colors = ChipDefaults.chipColors(backgroundColor = Yellow, contentColor = Black),
-                label = { Text("CONNECT", fontWeight = FontWeight.Bold) },
-            )
-        }
-        item {
-            Chip(
-                onClick = onReady,
-                modifier = Modifier.fillMaxWidth(),
-                colors = ChipDefaults.chipColors(backgroundColor = DarkGrey, contentColor = White),
-                label = { Text("USE WATCH SPEAKER") },
-            )
-        }
+        item { Head("Headphones", Yellow, 22.sp, 1) }
+        item { Label("Connect Bluetooth headphones to listen.", White, 11.sp, bold = false, align = TextAlign.Center, lines = 3, modifier = Modifier.padding(horizontal = 10.dp)) }
+        item { WordBlock("Connect", { openBluetooth(ctx) }, Modifier.fillMaxWidth()) }
+        item { WordBlock("Use watch speaker", onReady, Modifier.fillMaxWidth(), Black, White, White) }
     }
 }
 
@@ -411,24 +454,18 @@ private fun VolumeScreen() {
             progress = if (max > 0) level.toFloat() / max else 0f,
             modifier = Modifier.fillMaxSize().padding(3.dp),
             startAngle = 290f, endAngle = 250f,
-            indicatorColor = Yellow, trackColor = DarkGrey, strokeWidth = 6.dp,
+            indicatorColor = Hot, trackColor = DarkGrey, strokeWidth = 7.dp,
         )
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("VOLUME", color = Yellow, fontSize = 13.sp, fontWeight = FontWeight.Black)
-            Text("$level / $max", color = White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            Head("Volume", Hot, 16.sp, 1)
+            Head("$level / $max", White, 30.sp, 1)
             Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Button(onClick = { step(false) }, modifier = Modifier.size(ButtonDefaults.DefaultButtonSize),
-                    colors = ButtonDefaults.buttonColors(backgroundColor = DarkGrey, contentColor = White)) {
-                    Text("−", fontSize = 26.sp, fontWeight = FontWeight.Bold)
-                }
-                Button(onClick = { step(true) }, modifier = Modifier.size(ButtonDefaults.DefaultButtonSize),
-                    colors = ButtonDefaults.buttonColors(backgroundColor = Yellow, contentColor = Black)) {
-                    Text("+", fontSize = 26.sp, fontWeight = FontWeight.Bold)
-                }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Block({ step(false) }, Modifier.size(52.dp), DarkGrey, White) { Head("−", White, 26.sp, 1) }
+                Block({ step(true) }, Modifier.size(52.dp), Yellow, Black) { Head("+", Black, 26.sp, 1) }
             }
             Spacer(Modifier.height(6.dp))
-            Text("Swipe right to go back", color = Grey, fontSize = 11.sp)
+            Label("Swipe right to go back", Grey, 10.sp, bold = false)
         }
     }
 }
@@ -448,20 +485,11 @@ private fun RemoveScreen(title: String, remove: () -> Unit) {
         modifier = Modifier.fillMaxSize().background(Black),
         state = state,
         horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        item { Text("REMOVE FROM WATCH?", color = Yellow, fontWeight = FontWeight.Black, fontSize = 14.sp, textAlign = TextAlign.Center) }
-        item {
-            Text(title, color = White, fontSize = 13.sp, textAlign = TextAlign.Center, maxLines = 3, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(horizontal = 8.dp))
-        }
-        item {
-            Chip(
-                onClick = remove,
-                modifier = Modifier.fillMaxWidth(),
-                colors = ChipDefaults.chipColors(backgroundColor = Yellow, contentColor = Black),
-                label = { Text("REMOVE", fontWeight = FontWeight.Bold) },
-            )
-        }
-        item { Text("Swipe right to keep it", color = Grey, fontSize = 11.sp) }
+        item { Head("Remove from watch?", Hot, 18.sp, 2, align = TextAlign.Center) }
+        item { Label(title, White, 11.sp, bold = false, align = TextAlign.Center, lines = 3, modifier = Modifier.padding(horizontal = 10.dp)) }
+        item { WordBlock("Remove", remove, Modifier.fillMaxWidth(), Hot, Black) }
+        item { Label("Swipe right to keep it", Grey, 10.sp, bold = false) }
     }
 }

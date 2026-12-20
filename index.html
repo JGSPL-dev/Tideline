@@ -1469,6 +1469,13 @@ body.has-mini .article-page.og-ep .dlg{padding-bottom:0}
         <label class="check" for="dlWifi"><input type="checkbox" id="dlWifi"><span><b>Download on Wi-Fi only</b></span></label>
         <label class="check" for="dlAutoDelete"><input type="checkbox" id="dlAutoDelete"><span><b>Delete downloads once played</b><br><span class="hint">Frees up space when you finish an episode.</span></span></label>
       </div>
+      <div id="watchSettings" hidden>
+        <h4 class="set-sub">Watch</h4>
+        <p class="hint" id="watchState"></p>
+        <label class="check" for="watchAutoRemove"><input type="checkbox" id="watchAutoRemove"><span><b>Remove episodes from the watch once played</b><br><span class="hint">Frees up space on the watch when you finish an episode there or on the phone.</span></span></label>
+        <div class="iorow"><span id="watchCount"></span><button class="btn" type="button" id="watchClear">Remove all from the watch</button></div>
+        <p class="hint">Open an episode and tap SEND TO WATCH. The watch downloads it over Wi-Fi and plays it through Bluetooth headphones. Your place is kept in step: whichever played last wins.</p>
+      </div>
         </div>
       </details>
       <details class="set-sec setfold" id="sf-sources">
@@ -6834,6 +6841,7 @@ function podStatus(id){
 function markPlayed(id){
   if (state.dlAutoDelete && dl.list[id]) deleteDownload(id, true);
   pod.played.add(id); delete pod.pos[id]; pod.last[id] = Date.now();
+  if (typeof syncWatchSoon === "function") syncWatchSoon(id);
   store.set("yf.played", [...pod.played].slice(-500)); store.set("tl.podPos", pod.pos);
 }
 pod.audio.preload = "metadata";
@@ -7058,7 +7066,19 @@ function saveOnWatch(){ store.set("yf.onWatch", [...watch.on]); }
 function watchPlaces(){
   return [...watch.on].filter(id => pod.last[id]).map(id => ({id, posMs: (pod.pos[id] || 0) * 1000, at: pod.last[id], played: pod.played.has(id)}));
 }
-function syncWatch(){ if (watch.link && window.YFNative.watchSync && watch.on.size) try{ window.YFNative.watchSync(JSON.stringify(watchPlaces())); }catch(e){ logError(e); } }
+function syncWatch(){ if (watch.link && window.YFNative.watchSync && watch.on.size) try{ window.YFNative.watchSync(JSON.stringify({places: watchPlaces(), autoRemove: store.get("yf.watchAutoRemove", true)})); }catch(e){ logError(e); } }
+// After pausing or finishing an episode that's also on the watch, the watch gets the new place straight away
+let watchSyncT = 0;
+function syncWatchSoon(id){ if (!watch.link || !watch.on.has(id)) return; clearTimeout(watchSyncT); watchSyncT = setTimeout(syncWatch, 800); }
+function renderWatchSettings(){
+  const box = $("#watchSettings"); if (!box) return;
+  box.hidden = !watch.link; if (!watch.link) return;
+  $("#watchState").textContent = watch.connected ? "Connected: " + (watch.name || "your watch") : "No watch connected. Install YourFeed on your Wear OS watch and keep it near the phone.";
+  const n = watch.on.size;
+  $("#watchCount").textContent = n ? `${n} episode${n === 1 ? "" : "s"} on the watch` : "No episodes on the watch";
+  const b = $("#watchClear"); b.disabled = !n;
+  if (!b.dataset.arm) b.textContent = "Remove all from the watch";
+}
 function takeWatchPlaces(list){
   let changed = false;
   for (const p of list || []){
@@ -7150,7 +7170,11 @@ function removeFromWatch(it){
 }
 // Answers from the watch (via MainActivity): status, list, progress, sent, saved, removed, failed
 window.yfWatch = ev => {
-  try{
+  try{ handleWatch(ev); }catch(e){ logError(e); }
+  try{ renderWatchSettings(); }catch(e){ logError(e); }
+};
+function handleWatch(ev){
+  {
     const id = ev.id;
     if (ev.type === "status"){
       watch.connected = !!ev.connected; watch.name = ev.name || "";
@@ -7179,9 +7203,21 @@ window.yfWatch = ev => {
       toast("COULDN'T SEND TO WATCH" + (ev.why ? " · " + String(ev.why).toUpperCase().slice(0, 60) : ""));
       logError(new Error("Send to watch failed: " + (ev.why || "unknown")));
     }
-  }catch(e){ logError(e); }
-};
+  }
+}
 if (watch.link){
+  // Settings → Content → Watch
+  const ar = $("#watchAutoRemove");
+  if (ar){ ar.checked = store.get("yf.watchAutoRemove", true); ar.onchange = e => { store.set("yf.watchAutoRemove", e.target.checked); syncWatch(); }; }
+  const wc = $("#watchClear");
+  if (wc) wc.onclick = () => {
+    if (!wc.dataset.arm){ wc.dataset.arm = "1"; wc.textContent = "Tap again to remove all"; setTimeout(() => { delete wc.dataset.arm; renderWatchSettings(); }, 3000); return; }
+    delete wc.dataset.arm;
+    [...watch.on].forEach(id => { try{ window.YFNative.removeFromWatch(id); }catch(e){ logError(e); } });
+    watch.on.clear(); saveOnWatch(); refreshWatchButtons(); refreshPodTags(); renderList(); renderWatchSettings();
+    toast("REMOVED FROM WATCH");
+  };
+  renderWatchSettings();
   setTimeout(checkWatch, 4000);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) checkWatch(); });
 }
@@ -7363,6 +7399,7 @@ pod.audio.addEventListener("play", () => pauseAllVideos());
 pod.audio.addEventListener("playing", () => { if (!pod.item) pod.audio.pause(); });
 pod.audio.addEventListener("playing", () => { if (pod.failed){ pod.failed = false; syncPod(); } });
 pod.audio.addEventListener("pause", savePos);
+pod.audio.addEventListener("pause", () => { if (pod.item) syncWatchSoon(pod.item.id); });
 addEventListener("pagehide", savePos);
 $("#miniPlay").onclick = () => { if (pod.item) pod.audio.paused ? pod.audio.play().catch(() => {}) : pod.audio.pause(); };
 $("#miniBack").onclick = () => skip(-BACK_S);
