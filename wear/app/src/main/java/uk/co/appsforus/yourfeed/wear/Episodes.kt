@@ -10,7 +10,7 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 
 /** One episode on the watch. Build 1 has only the test episode built into the app; build 2 adds episodes sent from the phone. */
-data class Episode(val id: String, val title: String, val show: String, val uri: String, val lengthMs: Long)
+data class Episode(val id: String, val title: String, val show: String, val uri: String, val lengthMs: Long, val startMs: Long = 0)
 
 object Episodes {
     private fun testEpisode(ctx: Context) = Episode(
@@ -52,6 +52,37 @@ object Places {
 
     fun set(ctx: Context, id: String, posMs: Long) {
         prefs(ctx).edit().putLong("pos_$id", posMs).putLong("at_$id", System.currentTimeMillis()).apply()
+    }
+
+    /** A place copied from the phone when the episode arrives: no time, so the phone's own record stays the newer one. */
+    fun seed(ctx: Context, id: String, posMs: Long) { prefs(ctx).edit().putLong("pos_$id", posMs).apply() }
+
+    /**
+     * Where to start playing: your place; for an episode not started yet, the show's starting point (skips intros),
+     * never past a third of a short episode, as on the phone.
+     */
+    fun startFor(ctx: Context, e: Episode): Long {
+        if (played(ctx, e.id)) return 0L
+        val pos = position(ctx, e.id)
+        if (pos > 0) return pos
+        if (e.startMs <= 0) return 0L
+        return if (e.lengthMs > 0 && e.startMs > e.lengthMs / 3) 0L else e.startMs
+    }
+
+    /**
+     * One-off repair (watch 0.1.10): earlier builds saved the show's starting point as a place when an episode arrived,
+     * so an unplayed episode looked a minute shorter and that "place" was sent to the phone. Starting points are whole
+     * steps (0:30, 1:00, 1:30, 2:00, 3:00); a real saved place almost never is.
+     */
+    fun repairStartPoints(ctx: Context) {
+        val p = prefs(ctx)
+        if (p.getBoolean("startFix1", false)) return
+        val steps = setOf(30_000L, 60_000L, 90_000L, 120_000L, 180_000L)
+        val ed = p.edit()
+        Store.list(ctx).forEach { e ->
+            if (!played(ctx, e.id) && position(ctx, e.id) in steps) ed.remove("pos_${e.id}").remove("at_${e.id}")
+        }
+        ed.putBoolean("startFix1", true).apply()
     }
 
     fun at(ctx: Context, id: String): Long = prefs(ctx).getLong("at_$id", 0L)
@@ -105,7 +136,7 @@ object Store {
             val o = a.optJSONObject(i) ?: return@mapNotNull null
             val f = fileFor(ctx, o.optString("key"))
             if (!f.isFile) return@mapNotNull null
-            Episode(o.optString("id"), o.optString("title"), o.optString("show"), Uri.fromFile(f).toString(), o.optLong("lengthMs"))
+            Episode(o.optString("id"), o.optString("title"), o.optString("show"), Uri.fromFile(f).toString(), o.optLong("lengthMs"), o.optLong("startMs"))
         }
     }
 
@@ -147,13 +178,14 @@ object Store {
         val keep = JSONArray().put(JSONObject()
             .put("id", id).put("key", key)
             .put("title", meta.optString("title")).put("show", meta.optString("show"))
-            .put("lengthMs", meta.optLong("lengthMs")).put("added", System.currentTimeMillis()))
+            .put("lengthMs", meta.optLong("lengthMs")).put("startMs", meta.optLong("startMs")).put("added", System.currentTimeMillis()))
         for (i in 0 until a.length()) a.optJSONObject(i)?.let { if (it.optString("id") != id) keep.put(it) }
         p.edit().putString("list", keep.toString()).remove("meta_$key").remove("done_$key").commit()
-        // Start where the phone had got to, else at the show's starting point, unless the watch already has a place
+        // Carry on where the phone had got to (kept without a time, so it isn't sent back as a new change). The show's
+        // starting point is NOT a place: it's applied only when the episode is first played (`Places.startFor`).
         if (Places.position(ctx, id) == 0L) {
-            val start = meta.optLong("posMs").takeIf { it > 0 } ?: meta.optLong("startMs")
-            if (start > 0) Places.set(ctx, id, start)
+            val pos = meta.optLong("posMs")
+            if (pos > 0) Places.seed(ctx, id, pos)
         }
         return id
     }

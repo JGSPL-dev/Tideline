@@ -38,6 +38,7 @@ class LinkService : WearableListenerService() {
                 reply(e.sourceNodeId, "/yf/removed", body)
             }
             "/yf/sync" -> {
+                runCatching { Places.repairStartPoints(this) }
                 // The phone's places for episodes on the watch ({places, autoRemove}; older phones sent just the list):
                 // the most recent change wins. Then the watch's own go back.
                 val obj = runCatching { JSONObject(body) }.getOrNull()

@@ -7079,6 +7079,20 @@ function renderWatchSettings(){
   const b = $("#watchClear"); b.disabled = !n;
   if (!b.dataset.arm) b.textContent = "Remove all from the watch";
 }
+// One-off (0.3.120): earlier watch builds saved the show's starting point (e.g. 1:00) as a place when an episode
+// arrived and synced it back, so unplayed episodes on the watch looked started here. Drop places that are exactly the
+// show's starting point for episodes on the watch.
+function repairWatchStarts(){
+  if (store.get("yf.watchStartFix", false)) return;
+  let missing = false, changed = false;
+  for (const id of watch.on){
+    const it = itemById(id); if (!it){ missing = true; continue; }
+    const sp = startPoint(feedById(it.feedId));
+    if (sp && pod.pos[id] === sp && !(pod.item && pod.item.id === id)){ delete pod.pos[id]; delete pod.last[id]; changed = true; }
+  }
+  if (changed){ store.set("tl.podPos", pod.pos); store.set("yf.podLast", pod.last); refreshPodTags(); }
+  if (!missing) store.set("yf.watchStartFix", true);
+}
 function takeWatchPlaces(list){
   let changed = false;
   for (const p of list || []){
@@ -7182,6 +7196,7 @@ function handleWatch(ev){
     } else if (ev.type === "list"){
       watch.connected = true;
       watch.on = new Set(ev.ids || []); saveOnWatch(); refreshWatchButtons(); refreshPodTags(); renderList();
+      repairWatchStarts();
       syncWatch();
     } else if (ev.type === "places"){
       takeWatchPlaces(ev.places);

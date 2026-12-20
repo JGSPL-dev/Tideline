@@ -151,6 +151,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        runCatching { Places.repairStartPoints(this) }
         setContent { MaterialTheme { App(cameBack) { cameBack = false } } }
     }
 
@@ -191,7 +192,7 @@ private fun rememberNow(): Now {
 private fun start(ctx: android.content.Context, c: MediaController?, e: Episode) {
     c ?: return
     if (c.currentMediaItem?.mediaId != e.id) {
-        c.setMediaItem(Episodes.mediaItem(e), if (Places.played(ctx, e.id)) 0L else Places.position(ctx, e.id))
+        c.setMediaItem(Episodes.mediaItem(e), Places.startFor(ctx, e))
         c.prepare()
     }
     c.play()
@@ -267,7 +268,7 @@ private fun EpisodeList(open: (Episode) -> Unit, askRemove: (Episode) -> Unit) {
                 now.id == e.id && now.playing -> "PLAYING"
                 played -> "PLAYED"
                 pos > 0 -> "${((e.lengthMs - pos).coerceAtLeast(0) / 60_000) + 1} MIN LEFT"
-                else -> "NEW · ${e.lengthMs / 60_000} MIN"
+                else -> "NEW · ${(e.lengthMs + 30_000) / 60_000} MIN"
             }
             // Slabs cycle yellow / pink / black as on the phone; played ones turn white
             val (bg, fg, edge) = when {
