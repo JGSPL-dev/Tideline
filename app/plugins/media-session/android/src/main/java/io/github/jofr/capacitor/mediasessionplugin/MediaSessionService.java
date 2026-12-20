@@ -108,11 +108,7 @@ public class MediaSessionService extends Service {
                 .setContentIntent(PendingIntent.getActivity(getApplicationContext(), 0, intent, PendingIntent.FLAG_IMMUTABLE))
                 .setVisibility(NotificationCompat.VISIBILITY_PUBLIC);
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-          startForeground(NOTIFICATION_ID, notificationBuilder.build(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
-        } else {
-          startForeground(NOTIFICATION_ID, notificationBuilder.build());
-        }
+        ensureForeground();
 
         notificationActions.put("play", new NotificationCompat.Action(
                 R.drawable.ic_baseline_play_arrow_24, "Play", MediaButtonReceiver.buildMediaButtonPendingIntent(this, (PlaybackStateCompat.ACTION_PLAY_PAUSE | PlaybackStateCompat.ACTION_PLAY))
@@ -156,10 +152,46 @@ public class MediaSessionService extends Service {
         stopSelf();
     }
 
+    static final String FROM_PLUGIN = "yf_from_plugin";
+
+    // YourFeed fork: every start through startForegroundService() must call startForeground() within a few seconds,
+    // or Android closes the app (ForegroundServiceDidNotStartInTimeException). The original only did so once the
+    // page had connected, so a start that never connected in time (a headphone or lock-screen button press after
+    // playback had stopped goes through MediaButtonReceiver, which starts this service) crashed the app.
+    private void ensureForeground() {
+        try {
+            NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                nm.createNotificationChannel(new NotificationChannel("playback", "Playback", NotificationManager.IMPORTANCE_LOW));
+            }
+            android.app.Notification n = notificationBuilder != null ? notificationBuilder.build()
+                    : new NotificationCompat.Builder(this, "playback")
+                        .setSmallIcon(R.drawable.ic_baseline_volume_up_24)
+                        .setContentTitle("YourFeed")
+                        .setSilent(true)
+                        .build();
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(NOTIFICATION_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
+            } else {
+                startForeground(NOTIFICATION_ID, n);
+            }
+        } catch (Throwable e) {
+            android.util.Log.w("MediaSessionService", "startForeground failed", e);
+        }
+    }
+
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        MediaButtonReceiver.handleIntent(mediaSession, intent);
-        return super.onStartCommand(intent, flags, startId);
+        ensureForeground();
+        boolean fromPlugin = intent != null && intent.getBooleanExtra(FROM_PLUGIN, false);
+        if (mediaSession != null) {
+            MediaButtonReceiver.handleIntent(mediaSession, intent);
+        } else if (!fromPlugin) {
+            // A button press with nothing loaded and the page not connected: nothing to play, so stop again
+            stopForeground(true);
+            stopSelf(startId);
+        }
+        return START_NOT_STICKY;
     }
 
     public void setPlaybackState(int playbackState) {

@@ -81,9 +81,26 @@ public class MediaSessionPlugin extends Plugin {
         }
     }
 
+    // YourFeed fork: the service is stopped a few seconds after playback ends, not at once, so the next episode in a
+    // queue (often started with the screen off) reuses it. Android 12+ refuses to start a foreground service from the
+    // background (ForegroundServiceStartNotAllowedException, which closed the app).
+    private final android.os.Handler stopper = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable stopLater = () -> {
+        if (service != null && !(playbackState.equals("playing") || playbackState.equals("paused"))) {
+            try { getContext().unbindService(serviceConnection); } catch (Throwable e) { Log.w(TAG, "unbind", e); }
+            service = null;
+        }
+    };
+
     public void startMediaService() {
         Intent intent = new Intent(getActivity(), MediaSessionService.class);
-        ContextCompat.startForegroundService(getContext(), intent);
+        intent.putExtra(MediaSessionService.FROM_PLUGIN, true);
+        try {
+            ContextCompat.startForegroundService(getContext(), intent);
+        } catch (Throwable e) {
+            // Not allowed from the background: play on without the foreground service rather than close the app
+            Log.w(TAG, "Couldn't start the playback service in the foreground", e);
+        }
         getContext().bindService(intent, serviceConnection, Context.BIND_AUTO_CREATE);
     }
 
@@ -194,13 +211,12 @@ public class MediaSessionPlugin extends Plugin {
         playbackState = call.getString("playbackState", playbackState);
 
         final boolean playback = playbackState.equals("playing") || playbackState.equals("paused");
+        stopper.removeCallbacks(stopLater);
         if (startServiceOnlyDuringPlayback && service == null && playback) {
             startMediaService();
-        } else if (startServiceOnlyDuringPlayback && service != null && !playback) {
-            getContext().unbindService(serviceConnection);
-            service = null;
         } else if (service != null) {
             updateServicePlaybackState();
+            if (startServiceOnlyDuringPlayback && !playback) stopper.postDelayed(stopLater, 5000);
         }
         call.resolve();
     }

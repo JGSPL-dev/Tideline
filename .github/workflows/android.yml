@@ -119,7 +119,9 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          # Keep the watch app (built separately by wear.yml) on the new release
+          gh release download test-build -p yourfeed-watch.apk || true
           gh release delete test-build --yes --cleanup-tag || true
-          gh release create test-build yourfeed.apk yourfeed.aab --prerelease --target "$GITHUB_SHA" \
+          gh release create test-build yourfeed.apk yourfeed.aab $( [ -f yourfeed-watch.apk ] && echo yourfeed-watch.apk ) --prerelease --target "$GITHUB_SHA" \
             --title "YourFeed Android test build 0.3.${{ github.run_number }} ($KS_KIND key)" \
             --notes "Test build from commit ${GITHUB_SHA::7}. Download yourfeed.apk on your Android phone and open it to install. yourfeed.aab is the same build for uploading to Google Play."
