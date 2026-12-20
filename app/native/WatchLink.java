@@ -33,7 +33,8 @@ import java.util.concurrent.TimeUnit;
  *
  * Messages (path, body): phone → watch "/yf/meta" episode JSON, "/yf/remove" id, "/yf/list" (empty);
  * a channel "/yf/episode/<key>" carries the file (key = SHA-1 of the id). Watch → phone "/yf/saved" id,
- * "/yf/removed" id, "/yf/failed" JSON {id, why}, "/yf/episodes" JSON array of ids.
+ * "/yf/removed" id, "/yf/failed" JSON {id, why}, "/yf/episodes" JSON array of ids. Places: phone → watch "/yf/sync"
+ * [{id, posMs, at, played}], watch → phone "/yf/places" (same shape; also sent on pause, at the end and each minute).
  */
 public class WatchLink implements MessageClient.OnMessageReceivedListener {
     public interface Page { void run(String js); }
@@ -166,6 +167,16 @@ public class WatchLink implements MessageClient.OnMessageReceivedListener {
         });
     }
 
+    /** The phone's places for episodes on the watch ("/yf/sync"); the watch answers with its own ("/yf/places"). */
+    void sync(String json) {
+        bg.execute(() -> {
+            try {
+                Node n = watch();
+                if (n != null) Tasks.await(Wearable.getMessageClient(ctx).sendMessage(n.getId(), "/yf/sync", json.getBytes(StandardCharsets.UTF_8)), 10, TimeUnit.SECONDS);
+            } catch (Throwable e) { Log.w(TAG, "sync", e); }
+        });
+    }
+
     void remove(String id) {
         bg.execute(() -> {
             try {
@@ -193,6 +204,7 @@ public class WatchLink implements MessageClient.OnMessageReceivedListener {
                         .put("why", o.optString("why", "the watch couldn't save it")).put("phone", o.optBoolean("phone")));
                     break;
                 }
+                case "/yf/places": emit(new JSONObject().put("type", "places").put("places", new JSONArray(body))); break;
                 case "/yf/episodes": emit(new JSONObject().put("type", "list").put("ids", new JSONArray(body))); break;
                 default: break;
             }

@@ -16,8 +16,32 @@ import androidx.media3.session.MediaSessionService
  * watch its own media controls; headphones disconnecting pause it (as on the phone).
  */
 class PlaybackService : MediaSessionService() {
+    companion object {
+        @Volatile private var current: PlaybackService? = null
+
+        /** Id of the episode playing right now (its place on the watch is the newest, so the phone's isn't taken). */
+        fun playingId(): String? = current?.playing
+
+        /** Moves a loaded but paused episode to a place that came from the phone. */
+        fun moveTo(id: String, posMs: Long) {
+            val s = current ?: return
+            s.ticker.post {
+                val p = s.session?.player ?: return@post
+                if (p.currentMediaItem?.mediaId == id && !p.isPlaying) p.seekTo(posMs)
+            }
+        }
+    }
+    @Volatile private var playing: String? = null
     private var session: MediaSession? = null
     private val ticker = Handler(Looper.getMainLooper())
+    private var ticks = 0
+
+    /** Tells the phone where you are in an episode ("/yf/places"); the phone keeps it if it is newer than its own. */
+    private fun sendPlace(id: String?) {
+        if (id == null || id == "yf-test-tones") return
+        runCatching { tellPhone(this, "/yf/places", Places.export(this, listOf(id)).toString()) }
+    }
+
     private val saveEvery = object : Runnable {
         override fun run() {
             session?.player?.let { if (it.isPlaying) Places.save(this@PlaybackService, it) }
@@ -39,11 +63,12 @@ class PlaybackService : MediaSessionService() {
             .build()
         player.addListener(object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
-                if (!isPlaying) Places.save(this@PlaybackService, player)
+                playing = if (isPlaying) player.currentMediaItem?.mediaId else null
+                if (!isPlaying) { Places.save(this@PlaybackService, player); sendPlace(player.currentMediaItem?.mediaId) }
             }
 
             override fun onPlaybackStateChanged(state: Int) {
-                if (state == Player.STATE_ENDED) player.currentMediaItem?.mediaId?.let { Places.finished(this@PlaybackService, it) }
+                if (state == Player.STATE_ENDED) player.currentMediaItem?.mediaId?.let { Places.finished(this@PlaybackService, it); sendPlace(it) }
             }
         })
         val open = PendingIntent.getActivity(
@@ -52,6 +77,7 @@ class PlaybackService : MediaSessionService() {
         )
         session = MediaSession.Builder(this, player).setSessionActivity(open).build()
         ticker.postDelayed(saveEvery, 10_000)
+        current = this
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
@@ -62,6 +88,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        current = null
         ticker.removeCallbacks(saveEvery)
         session?.run {
             Places.save(this@PlaybackService, player)

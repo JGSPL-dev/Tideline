@@ -6833,7 +6833,7 @@ function podStatus(id){
 }
 function markPlayed(id){
   if (state.dlAutoDelete && dl.list[id]) deleteDownload(id, true);
-  pod.played.add(id); delete pod.pos[id];
+  pod.played.add(id); delete pod.pos[id]; pod.last[id] = Date.now();
   store.set("yf.played", [...pod.played].slice(-500)); store.set("tl.podPos", pod.pos);
 }
 pod.audio.preload = "metadata";
@@ -7054,6 +7054,26 @@ function refreshDlButtons(id){ document.querySelectorAll(`[data-dl-for="${CSS.es
 // SEND TO WATCH (episode page, long-press sheet): downloads the episode first if it isn't on the phone, then sends
 // the file and its details; the watch answers "saved" and the button reads ON WATCH (tap twice to remove it there).
 function saveOnWatch(){ store.set("yf.onWatch", [...watch.on]); }
+// Places in episodes on the watch: each side sends {id, posMs, at, played} and the most recent change wins.
+function watchPlaces(){
+  return [...watch.on].filter(id => pod.last[id]).map(id => ({id, posMs: (pod.pos[id] || 0) * 1000, at: pod.last[id], played: pod.played.has(id)}));
+}
+function syncWatch(){ if (watch.link && window.YFNative.watchSync && watch.on.size) try{ window.YFNative.watchSync(JSON.stringify(watchPlaces())); }catch(e){ logError(e); } }
+function takeWatchPlaces(list){
+  let changed = false;
+  for (const p of list || []){
+    const id = p && p.id; if (!id || !(p.at > (pod.last[id] || 0))) continue;
+    // An episode playing on the phone right now keeps its own place
+    if (pod.item && pod.item.id === id && !pod.audio.paused) continue;
+    if (p.played){ pod.played.add(id); delete pod.pos[id]; }
+    else { pod.pos[id] = Math.floor((p.posMs || 0) / 1000); pod.played.delete(id); }
+    pod.last[id] = p.at; changed = true;
+    if (pod.item && pod.item.id === id && !p.played) try{ pod.audio.currentTime = pod.pos[id]; }catch{}
+  }
+  if (!changed) return;
+  store.set("tl.podPos", pod.pos); store.set("yf.podLast", pod.last); store.set("yf.played", [...pod.played].slice(-500));
+  refreshPodTags(); ogSyncPod(); renderList();
+}
 function checkWatch(){ if (watch.link) try{ window.YFNative.watchStatus(); }catch(e){ logError(e); } }
 function watchWord(id){
   if (dl.busy[id] != null && watch.busy[id] === -1) return "DOWNLOADING " + dl.busy[id] + "%";
@@ -7138,6 +7158,9 @@ window.yfWatch = ev => {
     } else if (ev.type === "list"){
       watch.connected = true;
       watch.on = new Set(ev.ids || []); saveOnWatch(); refreshWatchButtons(); refreshPodTags(); renderList();
+      syncWatch();
+    } else if (ev.type === "places"){
+      takeWatchPlaces(ev.places);
     } else if (ev.type === "progress"){
       watch.busy[id] = Math.max(0, Math.min(100, ev.pct | 0)); refreshWatchButtons(id);
     } else if (ev.type === "sent"){

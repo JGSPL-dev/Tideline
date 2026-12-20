@@ -54,6 +54,27 @@ object Places {
         prefs(ctx).edit().putLong("pos_$id", posMs).putLong("at_$id", System.currentTimeMillis()).apply()
     }
 
+    fun at(ctx: Context, id: String): Long = prefs(ctx).getLong("at_$id", 0L)
+
+    /** This watch's places for the given episodes, as sent to the phone: [{id, posMs, at, played}]. */
+    fun export(ctx: Context, ids: List<String>): JSONArray {
+        val a = JSONArray()
+        ids.forEach { id ->
+            val at = at(ctx, id)
+            if (at > 0) a.put(JSONObject().put("id", id).put("posMs", position(ctx, id)).put("at", at).put("played", played(ctx, id)))
+        }
+        return a
+    }
+
+    /** Takes the phone's place for an episode if it changed more recently than the watch's own. Returns true if taken. */
+    fun merge(ctx: Context, o: JSONObject): Boolean {
+        val id = o.optString("id"); val at = o.optLong("at")
+        if (id.isEmpty() || at <= at(ctx, id)) return false
+        prefs(ctx).edit().putLong("pos_$id", if (o.optBoolean("played")) 0L else o.optLong("posMs"))
+            .putLong("at_$id", at).putBoolean("played_$id", o.optBoolean("played")).apply()
+        return true
+    }
+
     fun finished(ctx: Context, id: String) {
         prefs(ctx).edit().putLong("pos_$id", 0L).putLong("at_$id", System.currentTimeMillis()).putBoolean("played_$id", true).apply()
     }
