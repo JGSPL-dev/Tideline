@@ -1,6 +1,6 @@
 {
  "shop": "Cash Converters",
- "updated": "2026-12-20T06:32:37.779Z",
+ "updated": "2026-12-20T13:31:06.862Z",
  "feeds": [
   {
    "name": "Newest listings",
@@ -31,12 +31,12 @@
    "file": "tools-motor--hardware.xml"
   },
   {
-   "name": "Household & Business",
-   "file": "household--business.xml"
-  },
-  {
    "name": "Outdoor & Sports",
    "file": "outdoor--sports.xml"
+  },
+  {
+   "name": "Household & Business",
+   "file": "household--business.xml"
   }
  ]
 }
