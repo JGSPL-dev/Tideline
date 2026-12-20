@@ -266,7 +266,6 @@ public class MainActivity extends BridgeActivity {
         try { bridge.getWebView().evaluateJavascript("window.yfVideoExit && window.yfVideoExit()", null); } catch (Exception e) { Log.e("YourFeed", "Leaving full screen", e); }
     }
 
-    @Override
     private WatchLink watch;
     // Made on first use; Google Play services may be missing (then the page just never hears from a watch)
     private synchronized WatchLink watchLink() {
@@ -280,6 +279,7 @@ public class MainActivity extends BridgeActivity {
         return watch;
     }
 
+    @Override
     public void onDestroy() {
         if (noisy != null) { try { unregisterReceiver(noisy); } catch (Exception ignored) {} noisy = null; }
         if (watch != null) { watch.close(); watch = null; }
