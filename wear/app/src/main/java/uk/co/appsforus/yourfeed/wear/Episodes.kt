@@ -85,6 +85,21 @@ object Store {
         prefs(ctx).edit().putString("meta_" + meta.getString("key"), meta.toString()).apply()
     }
 
+    fun meta(ctx: Context, key: String): JSONObject? =
+        prefs(ctx).getString("meta_$key", null)?.let { runCatching { JSONObject(it) }.getOrNull() }
+
+    // Downloads in progress, shown in the watch's list as DOWNLOADING n%
+    fun setProgress(ctx: Context, id: String, pct: Int) { prefs(ctx).edit().putInt("pct_$id", pct).apply() }
+    fun clearProgress(ctx: Context, id: String) { prefs(ctx).edit().remove("pct_$id").apply() }
+    fun downloading(ctx: Context): List<Pair<String, Int>> {
+        val p = prefs(ctx)
+        return p.all.keys.filter { it.startsWith("meta_") }.mapNotNull { k ->
+            val m = runCatching { JSONObject(p.getString(k, "{}")!!) }.getOrNull() ?: return@mapNotNull null
+            if (!m.has("url")) return@mapNotNull null
+            m.optString("title") to p.getInt("pct_" + m.optString("id"), 0)
+        }
+    }
+
     fun metaId(ctx: Context, key: String): String? =
         prefs(ctx).getString("meta_$key", null)?.let { runCatching { JSONObject(it).optString("id") }.getOrNull() }
 

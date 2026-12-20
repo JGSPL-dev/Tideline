@@ -110,6 +110,8 @@ public class MainActivity extends BridgeActivity {
             @JavascriptInterface
             public void watchStatus() { WatchLink w = watchLink(); if (w != null) w.status(); }
             @JavascriptInterface
+            public void watchFetch(String json) { WatchLink w = watchLink(); if (w != null) w.fetch(json); }
+            @JavascriptInterface
             public void sendToWatch(String json) { WatchLink w = watchLink(); if (w != null) w.send(json); }
             @JavascriptInterface
             public void removeFromWatch(String id) { WatchLink w = watchLink(); if (w != null) w.remove(id); }

@@ -25,7 +25,13 @@ class LinkService : WearableListenerService() {
             "/yf/meta" -> {
                 val meta = JSONObject(body)
                 Store.putMeta(this, meta)
-                Store.finish(this, meta.getString("key"))?.let { reply(e.sourceNodeId, "/yf/saved", it) }
+                if (meta.has("url")) {
+                    // The watch fetches it from the podcast itself (FetchWorker), over Wi-Fi when it can
+                    Store.setProgress(this, meta.getString("id"), 0)
+                    FetchWorker.start(this, meta.getString("key"))
+                } else {
+                    Store.finish(this, meta.getString("key"))?.let { reply(e.sourceNodeId, "/yf/saved", it) }
+                }
             }
             "/yf/remove" -> {
                 Store.remove(this, body)

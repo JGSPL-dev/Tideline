@@ -6962,7 +6962,7 @@ const dl = {list: store.get("yf.downloads", {}), busy: {}, failed: {}};
 // The YourFeed watch app (Wear OS): episodes sent from here play on the watch without the phone. The Android app
 // talks to the watch through YFNative (MainActivity → WatchLink.java); answers come back through window.yfWatch.
 const watch = {link: !!(window.YFNative && window.YFNative.watchStatus), connected: false, name: "",
-  on: new Set(store.get("yf.onWatch", [])), busy: {}, failed: {}, arm: {}};
+  on: new Set(store.get("yf.onWatch", [])), busy: {}, failed: {}, arm: {}, viaPhone: {}};
 state.dlWifi = store.get("yf.dlWifi", true); state.dlAutoDelete = store.get("yf.dlAutoDelete", true);
 const saveDl = () => store.set("yf.downloads", dl.list);
 const isDownloaded = id => !!dl.list[id];
@@ -7084,8 +7084,27 @@ function ogWatchBtn(it){
   };
   paintWatch(b, it.id); return b;
 }
-async function sendToWatch(it){
+// The watch downloads the episode itself from the podcast, over its own Wi-Fi when it can (sending the file from
+// the phone goes over Bluetooth: ~40% of an episode in 5 min on Josh's watch). Only if the watch can't download it
+// does the phone send the file (sendFileToWatch), downloading it here first if needed.
+function sendToWatch(it){
   if (!watch.link || watch.busy[it.id] != null) return;
+  if (!window.YFNative.watchFetch || !it.audioUrl) return sendFileToWatch(it);
+  delete watch.failed[it.id]; delete watch.viaPhone[it.id];
+  const f = feedById(it.feedId);
+  const meta = {
+    id: it.id, url: it.audioUrl, title: it.title || "", show: (f && f.title) || "",
+    lengthMs: Math.round((itemDur(it) || 0) * 1000),
+    posMs: pod.played.has(it.id) ? 0 : Math.round((pod.pos[it.id] || 0) * 1000),
+    startMs: Math.round(startPoint(f) * 1000),
+  };
+  watch.busy[it.id] = 0; refreshWatchButtons(it.id);
+  try{ window.YFNative.watchFetch(JSON.stringify(meta)); }
+  catch(e){ logError(e); delete watch.busy[it.id]; watch.failed[it.id] = 1; refreshWatchButtons(it.id); toast("COULDN'T SEND TO WATCH"); }
+}
+async function sendFileToWatch(it){
+  if (!watch.link) return;
+  watch.viaPhone[it.id] = 1;
   delete watch.failed[it.id];
   if (!isDownloaded(it.id)){
     // Downloaded on the phone first (Wi-Fi-only rule still applies), then sent
@@ -7129,7 +7148,11 @@ window.yfWatch = ev => {
     } else if (ev.type === "removed"){
       watch.on.delete(id); saveOnWatch(); refreshWatchButtons(id); refreshPodTags(); renderList();
     } else if (ev.type === "failed"){
-      delete watch.busy[id]; watch.failed[id] = 1; refreshWatchButtons(id);
+      delete watch.busy[id];
+      // The watch couldn't download it itself: send the file from the phone instead (slower, over Bluetooth)
+      const it = itemById(id);
+      if (ev.phone && it && !watch.viaPhone[id]){ toast("THE WATCH COULDN'T DOWNLOAD IT · SENDING FROM THE PHONE"); sendFileToWatch(it); return; }
+      watch.failed[id] = 1; refreshWatchButtons(id);
       toast("COULDN'T SEND TO WATCH" + (ev.why ? " · " + String(ev.why).toUpperCase().slice(0, 60) : ""));
       logError(new Error("Send to watch failed: " + (ev.why || "unknown")));
     }

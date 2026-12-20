@@ -143,6 +143,29 @@ public class WatchLink implements MessageClient.OnMessageReceivedListener {
         });
     }
 
+    /**
+     * Asks the watch to download the episode itself from the podcast (much faster than sending it over Bluetooth):
+     * only the details go from here. The watch reports "/yf/progress" and "/yf/saved", or "/yf/failed" with
+     * phone = true, when the page falls back to send().
+     */
+    void fetch(String json) {
+        bg.execute(() -> {
+            String id = null;
+            try {
+                JSONObject meta = new JSONObject(json);
+                id = meta.getString("id");
+                Node n = watch();
+                if (n == null) { emit("failed", id, "no watch connected"); return; }
+                meta.put("key", key(id));
+                Tasks.await(Wearable.getMessageClient(ctx).sendMessage(n.getId(), "/yf/meta", meta.toString().getBytes(StandardCharsets.UTF_8)), 15, TimeUnit.SECONDS);
+                emit(new JSONObject().put("type", "progress").put("id", id).put("pct", 0));
+            } catch (Throwable e) {
+                Log.w(TAG, "fetch", e);
+                emit("failed", id, e.getMessage() != null ? e.getMessage() : "connection lost");
+            }
+        });
+    }
+
     void remove(String id) {
         bg.execute(() -> {
             try {
@@ -158,10 +181,16 @@ public class WatchLink implements MessageClient.OnMessageReceivedListener {
             String body = new String(e.getData(), StandardCharsets.UTF_8);
             switch (e.getPath()) {
                 case "/yf/saved": emit("saved", body, null); break;
+                case "/yf/progress": {
+                    JSONObject o = new JSONObject(body);
+                    emit(new JSONObject().put("type", "progress").put("id", o.optString("id")).put("pct", o.optInt("pct")));
+                    break;
+                }
                 case "/yf/removed": emit("removed", body, null); break;
                 case "/yf/failed": {
                     JSONObject o = new JSONObject(body);
-                    emit("failed", o.optString("id"), o.optString("why", "the watch couldn't save it"));
+                    emit(new JSONObject().put("type", "failed").put("id", o.optString("id"))
+                        .put("why", o.optString("why", "the watch couldn't save it")).put("phone", o.optBoolean("phone")));
                     break;
                 }
                 case "/yf/episodes": emit(new JSONObject().put("type", "list").put("ids", new JSONArray(body))); break;

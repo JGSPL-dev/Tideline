@@ -73,14 +73,23 @@ private val DarkGrey = Color(0xFF2A2A2A)
 
 private val SPEEDS = listOf(1f, 1.25f, 1.5f, 2f)
 
+/**
+ * The player connection, read by every screen at the moment it needs it. Screens used to keep the controller they
+ * were drawn with; after the app went to the background that one was released, so on return the player showed
+ * "Nothing playing" while an episode played (Josh, 20 Dec).
+ */
+object Ctl { @Volatile var c: MediaController? = null }
+
 class MainActivity : ComponentActivity() {
-    private var controller by mutableStateOf<MediaController?>(null)
+    private var controller: MediaController?
+        get() = Ctl.c
+        set(v) { Ctl.c = v }
     // Set each time the app comes to the front: if an episode is loaded, open its player rather than the list
     private var cameBack by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { MaterialTheme { App(controller, cameBack) { cameBack = false } } }
+        setContent { MaterialTheme { App(cameBack) { cameBack = false } } }
     }
 
     override fun onStart() {
@@ -108,10 +117,10 @@ private fun read(c: MediaController?): Now =
         c.currentPosition.coerceAtLeast(0), c.duration.takeIf { it > 0 } ?: 0, c.playbackParameters.speed)
 
 @Composable
-private fun rememberNow(c: MediaController?): Now {
-    var now by remember { mutableStateOf(read(c)) }
-    LaunchedEffect(c) {
-        while (true) { now = read(c); delay(500) }
+private fun rememberNow(): Now {
+    var now by remember { mutableStateOf(read(Ctl.c)) }
+    LaunchedEffect(Unit) {
+        while (true) { now = read(Ctl.c); delay(500) }
     }
     return now
 }
@@ -127,29 +136,33 @@ private fun start(ctx: android.content.Context, c: MediaController?, e: Episode)
 }
 
 @Composable
-private fun App(c: MediaController?, cameBack: Boolean, handled: () -> Unit) {
+private fun App(cameBack: Boolean, handled: () -> Unit) {
     val nav = rememberSwipeDismissableNavController()
     val ctx = LocalContext.current
-    LaunchedEffect(c, cameBack) {
-        if (!cameBack || c == null) return@LaunchedEffect
-        if (c.currentMediaItem != null && nav.currentDestination?.route != "player") {
+    LaunchedEffect(cameBack) {
+        if (!cameBack) return@LaunchedEffect
+        // Wait (up to 3 s) for the player connection, then open the player if an episode is loaded
+        var c = Ctl.c
+        var waited = 0
+        while (c == null && waited < 3000) { delay(100); waited += 100; c = Ctl.c }
+        if (c != null && c.currentMediaItem != null && nav.currentDestination?.route != "player") {
             nav.navigate("player") { launchSingleTop = true }
         }
         handled()
     }
     SwipeDismissableNavHost(navController = nav, startDestination = "list") {
         composable("list") {
-            EpisodeList(c, open = { e ->
-                if (hasHeadphones(ctx) || c?.currentMediaItem?.mediaId == e.id) { start(ctx, c, e); nav.navigate("player") }
+            EpisodeList(open = { e ->
+                if (hasHeadphones(ctx) || Ctl.c?.currentMediaItem?.mediaId == e.id) { start(ctx, Ctl.c, e); nav.navigate("player") }
                 else nav.navigate("headphones/${e.id}")
             }, askRemove = { e -> nav.navigate("remove/${android.net.Uri.encode(e.id)}") })
         }
-        composable("player") { PlayerScreen(c) { nav.navigate("volume") } }
+        composable("player") { PlayerScreen { nav.navigate("volume") } }
         composable("volume") { VolumeScreen() }
         composable("remove/{id}") { entry ->
             val id = entry.arguments?.getString("id") ?: ""
             RemoveScreen(Episodes.byId(ctx, id)?.title ?: "") {
-                if (c?.currentMediaItem?.mediaId == id) { c.stop(); c.clearMediaItems() }
+                Ctl.c?.let { if (it.currentMediaItem?.mediaId == id) { it.stop(); it.clearMediaItems() } }
                 Store.remove(ctx, id)
                 tellPhone(ctx, "/yf/removed", id)
                 nav.popBackStack()
@@ -158,7 +171,7 @@ private fun App(c: MediaController?, cameBack: Boolean, handled: () -> Unit) {
         composable("headphones/{id}") { entry ->
             val e = Episodes.byId(ctx, entry.arguments?.getString("id"))
             HeadphonesScreen(
-                onReady = { if (e != null) start(ctx, c, e); nav.popBackStack(); nav.navigate("player") },
+                onReady = { if (e != null) start(ctx, Ctl.c, e); nav.popBackStack(); nav.navigate("player") },
             )
         }
     }
@@ -171,9 +184,9 @@ private fun clock(ms: Long): String {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun EpisodeList(c: MediaController?, open: (Episode) -> Unit, askRemove: (Episode) -> Unit) {
+private fun EpisodeList(open: (Episode) -> Unit, askRemove: (Episode) -> Unit) {
     val ctx = LocalContext.current
-    val now = rememberNow(c)
+    val now = rememberNow()
     // Read again on every redraw (twice a second), so episodes arriving from the phone appear by themselves
     val list = Episodes.all(ctx)
     val state = rememberScalingLazyListState()
@@ -208,6 +221,18 @@ private fun EpisodeList(c: MediaController?, open: (Episode) -> Unit, askRemove:
                 }
             }
         }
+        // Episodes the watch is still downloading
+        items(Store.downloading(ctx)) { (title, pct) ->
+            Box(
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(Black)
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+            ) {
+                Column {
+                    Text(title, color = Grey, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text("DOWNLOADING $pct%", color = Yellow, fontSize = 12.sp)
+                }
+            }
+        }
         item {
             Text(
                 if (list.size == 1 && list[0].id == "yf-test-tones") "Send episodes from YourFeed on your phone: open an episode and tap SEND TO WATCH."
@@ -220,9 +245,9 @@ private fun EpisodeList(c: MediaController?, open: (Episode) -> Unit, askRemove:
 }
 
 @Composable
-private fun PlayerScreen(c: MediaController?, openVolume: () -> Unit) {
+private fun PlayerScreen(openVolume: () -> Unit) {
     val ctx = LocalContext.current
-    val now = rememberNow(c)
+    val now = rememberNow()
     val e = Episodes.byId(ctx, now.id)
     val focus = remember { FocusRequester() }
     var turned by remember { mutableFloatStateOf(0f) }
@@ -259,13 +284,13 @@ private fun PlayerScreen(c: MediaController?, openVolume: () -> Unit) {
                 maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
             Spacer(Modifier.height(6.dp))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                SmallButton("-15") { c?.seekBack() }
+                SmallButton("-15") { Ctl.c?.seekBack() }
                 Button(
-                    onClick = { c?.let { if (now.playing) it.pause() else it.play() } },
+                    onClick = { Ctl.c?.let { if (now.playing) it.pause() else it.play() } },
                     modifier = Modifier.size(ButtonDefaults.LargeButtonSize),
                     colors = ButtonDefaults.buttonColors(backgroundColor = Yellow, contentColor = Black),
                 ) { PlayPauseIcon(now.playing) }
-                SmallButton("+30") { c?.seekForward() }
+                SmallButton("+30") { Ctl.c?.seekForward() }
             }
             Spacer(Modifier.height(4.dp))
             Text("${clock(now.pos)} / ${clock(now.dur)}", color = Grey, fontSize = 11.sp)
@@ -273,7 +298,7 @@ private fun PlayerScreen(c: MediaController?, openVolume: () -> Unit) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 // Speed: tap to step 1X, 1.25X, 1.5X, 2X
                 Chip(
-                    onClick = { c?.setPlaybackSpeed(nextSpeed(now.speed)) },
+                    onClick = { Ctl.c?.setPlaybackSpeed(nextSpeed(now.speed)) },
                     label = { Text(speedWord(now.speed), fontSize = 12.sp, fontWeight = FontWeight.Bold) },
                     colors = ChipDefaults.chipColors(backgroundColor = DarkGrey, contentColor = White),
                     modifier = Modifier.height(32.dp),
