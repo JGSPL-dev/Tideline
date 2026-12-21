@@ -205,6 +205,7 @@ public class WatchLink implements MessageClient.OnMessageReceivedListener {
                     break;
                 }
                 case "/yf/places": emit(new JSONObject().put("type", "places").put("places", new JSONArray(body))); break;
+                case "/yf/crash": { JSONObject c = new JSONObject(body); emit(new JSONObject().put("type", "crash").put("text", c.optString("text")).put("at", c.optLong("at"))); break; }
                 case "/yf/episodes": emit(new JSONObject().put("type", "list").put("ids", new JSONArray(body))); break;
                 default: break;
             }

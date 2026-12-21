@@ -59,7 +59,12 @@ class LinkService : WearableListenerService() {
                 }
                 reply(e.sourceNodeId, "/yf/places", Places.export(this, (Store.list(this).map { it.id } + Places.recentIds(this)).distinct()).toString())
             }
-            "/yf/list" -> reply(e.sourceNodeId, "/yf/episodes", JSONArray(Store.list(this).map { it.id }).toString())
+            "/yf/list" -> {
+                CrashLog.install(this)
+                reply(e.sourceNodeId, "/yf/episodes", JSONArray(Store.list(this).map { it.id }).toString())
+                // A crash since the phone last asked: pass it on for Source health
+                CrashLog.take(this)?.let { reply(e.sourceNodeId, "/yf/crash", it) }
+            }
         }
     }
 

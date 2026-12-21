@@ -152,6 +152,7 @@ class MainActivity : ComponentActivity() {
     private var cameBack by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        CrashLog.install(this)
         super.onCreate(savedInstanceState)
         runCatching { Places.repairStartPoints(this) }
         setContent { MaterialTheme { App(cameBack) { cameBack = false } } }
@@ -238,7 +239,7 @@ private fun App(cameBack: Boolean, handled: () -> Unit) {
         composable("list") {
             EpisodeList(open = { e ->
                 if (hasHeadphones(ctx) || Ctl.c?.currentMediaItem?.mediaId == e.id) { start(ctx, Ctl.c, e); nav.navigate("player") }
-                else nav.navigate("headphones/${e.id}")
+                else nav.navigate("headphones/${android.net.Uri.encode(e.id)}")
             }, askRemove = { e -> nav.navigate("remove/${android.net.Uri.encode(e.id)}") })
         }
         composable("player") { PlayerScreen { nav.navigate("volume") } }

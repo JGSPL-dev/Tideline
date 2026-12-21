@@ -7215,6 +7215,10 @@ function handleWatch(ev){
       watch.on = new Set(ev.ids || []); saveOnWatch(); refreshWatchButtons(); refreshPodTags(); renderList();
       repairWatchStarts();
       syncWatch();
+    } else if (ev.type === "crash"){
+      // The watch app closed unexpectedly: keep the details for Source health's "Recent app problems"
+      logError("App crashed on the watch" + (ev.at ? " (" + new Date(ev.at).toLocaleString() + ")" : "") + ": " + String(ev.text || "").slice(0, 1400));
+      toast("THE WATCH APP CLOSED UNEXPECTEDLY · DETAILS IN SOURCE HEALTH");
     } else if (ev.type === "places"){
       takeWatchPlaces(ev.places);
     } else if (ev.type === "progress"){

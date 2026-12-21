@@ -59,3 +59,11 @@ def test_sending_progress_shows_on_the_feed_post(app):
     assert "43%" in p.inner_text(bar)
     p.evaluate(f"yfWatch({{type:'saved', id:{eid!r}}})")
     p.wait_for_function(f"!document.querySelector('[data-watch-tag=\"{eid}\"]') || document.querySelector('[data-watch-tag=\"{eid}\"]').hidden")
+
+def test_watch_crash_is_logged(app):
+    a = app(init=INIT)
+    p = a.page
+    p.wait_for_function("!!window.yfWatch")
+    p.evaluate("yfWatch({type:'crash', text:'IllegalArgumentException: Navigation destination', at:5000})")
+    log = p.evaluate("JSON.parse(localStorage.getItem('yf.errlog'))")
+    assert any("App crashed on the watch" in e["m"] and "Navigation destination" in e["m"] for e in log)
