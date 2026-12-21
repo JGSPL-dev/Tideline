@@ -34,3 +34,15 @@ def test_watch_settings_and_removed(app):
     p.evaluate("document.getElementById('watchAutoRemove').click()")
     assert p.evaluate("JSON.parse(localStorage.getItem('yf.watchAutoRemove'))") is False
     assert p.evaluate("__sync.at(-1).autoRemove") is False
+
+def test_finished_on_watch_reaches_phone_after_removal(app):
+    a = app(init=INIT, storage={"tl.podPos": json.dumps({"ep1": 4200}), "yf.podLast": json.dumps({"ep1": 1000}),
+                                "yf.onWatch": json.dumps(["ep1"])})
+    p = a.page
+    p.wait_for_function("!!window.yfWatch")
+    p.evaluate("yfWatch({type:'status', connected:true, name:'Watch'})")
+    p.evaluate("__sync.length = 0; yfWatch({type:'removed', id:'ep1'})")
+    p.wait_for_function("__sync.length > 0", timeout=3000)   # asks again even with nothing left on the watch
+    p.evaluate("yfWatch({type:'places', places:[{id:'ep1',posMs:0,at:5000,played:true}]})")
+    assert "ep1" in p.evaluate("JSON.parse(localStorage.getItem('yf.played'))")
+    assert "ep1" not in p.evaluate("JSON.parse(localStorage.getItem('tl.podPos'))")

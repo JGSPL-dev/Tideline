@@ -47,6 +47,8 @@ object Places {
         val id = player.currentMediaItem?.mediaId ?: return
         val pos = player.currentPosition
         if (pos <= 0L) return
+        val dur = player.duration
+        if (dur > 0) setDuration(ctx, id, dur)
         prefs(ctx).edit().putLong("pos_$id", pos).putLong("at_$id", System.currentTimeMillis()).putBoolean("played_$id", false).apply()
     }
 
@@ -88,6 +90,19 @@ object Places {
     fun at(ctx: Context, id: String): Long = prefs(ctx).getLong("at_$id", 0L)
 
     /** This watch's places for the given episodes, as sent to the phone: [{id, posMs, at, played}]. */
+    /** The real length of the downloaded file, once the player has opened it (the feed's stated length is often off). */
+    fun duration(ctx: Context, id: String): Long = prefs(ctx).getLong("dur_$id", 0L)
+    fun setDuration(ctx: Context, id: String, ms: Long) { if (ms > 0) prefs(ctx).edit().putLong("dur_$id", ms).apply() }
+
+    /** Within this much of the end counts as finished (outros, a few seconds lost when headphones drop). */
+    const val NEAR_END_MS = 45_000L
+
+    /** Ids of every episode with a recorded change in the last 30 days, including ones already removed from the watch. */
+    fun recentIds(ctx: Context): List<String> {
+        val since = System.currentTimeMillis() - 30L * 24 * 3600 * 1000
+        return prefs(ctx).all.mapNotNull { (k, v) -> if (k.startsWith("at_") && k != "at_yf-test-tones" && (v as? Long ?: 0L) > since) k.removePrefix("at_") else null }
+    }
+
     fun export(ctx: Context, ids: List<String>): JSONArray {
         val a = JSONArray()
         ids.forEach { id ->

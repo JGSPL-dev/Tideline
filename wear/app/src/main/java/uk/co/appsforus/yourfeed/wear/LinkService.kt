@@ -57,7 +57,7 @@ class LinkService : WearableListenerService() {
                         if (PlaybackService.unload(ep.id)) { Store.remove(this, ep.id); reply(e.sourceNodeId, "/yf/removed", ep.id) }
                     }
                 }
-                reply(e.sourceNodeId, "/yf/places", Places.export(this, Store.list(this).map { it.id }).toString())
+                reply(e.sourceNodeId, "/yf/places", Places.export(this, (Store.list(this).map { it.id } + Places.recentIds(this)).distinct()).toString())
             }
             "/yf/list" -> reply(e.sourceNodeId, "/yf/episodes", JSONArray(Store.list(this).map { it.id }).toString())
         }

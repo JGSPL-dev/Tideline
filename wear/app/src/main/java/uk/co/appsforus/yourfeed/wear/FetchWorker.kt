@@ -79,7 +79,7 @@ class FetchWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx,
             Store.finish(ctx, key)?.let { tellPhone(ctx, "/yf/saved", it) }
             Result.success()
         } catch (e: Exception) {
-            if (runAttemptCount < 2 && e !is NoRoom) return@withContext Result.retry()
+            if (runAttemptCount < 4 && e !is NoRoom) return@withContext Result.retry()
             Store.clearProgress(ctx, id)
             File(f.path + ".part").delete()
             tellPhone(ctx, "/yf/failed", JSONObject().put("id", id)
@@ -141,6 +141,9 @@ class FetchWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx,
                 }
             }
             conn.disconnect()
+            // The connection can simply end part-way: never keep a short file as if it were whole. The retry carries on
+            // from where it stopped (Range), so a dropped connection costs only the rest of the file.
+            if (total > 0 && part.length() < total) throw IOException("download stopped early (${part.length()} of $total bytes)")
             break
         }
         if (part.length() == 0L) throw IOException("empty file")

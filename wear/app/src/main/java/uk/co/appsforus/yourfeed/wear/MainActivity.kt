@@ -264,11 +264,13 @@ private fun EpisodeList(open: (Episode) -> Unit, askRemove: (Episode) -> Unit) {
             val e = list[i]
             val pos = if (now.id == e.id) now.pos else Places.position(ctx, e.id)
             val played = Places.played(ctx, e.id) && now.id != e.id
+            // The real file's length once known; the feed's stated length until then
+            val len = Places.duration(ctx, e.id).takeIf { it > 0 } ?: e.lengthMs
             val tag = when {
                 now.id == e.id && now.playing -> "PLAYING"
                 played -> "PLAYED"
-                pos > 0 -> "${((e.lengthMs - pos).coerceAtLeast(0) / 60_000) + 1} MIN LEFT"
-                else -> "NEW · ${(e.lengthMs + 30_000) / 60_000} MIN"
+                pos > 0 -> "${((len - pos).coerceAtLeast(0) / 60_000) + 1} MIN LEFT"
+                else -> "NEW · ${(len + 30_000) / 60_000} MIN"
             }
             // Slabs cycle yellow / pink / black as on the phone; played ones turn white
             val (bg, fg, edge) = when {

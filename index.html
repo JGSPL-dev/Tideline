@@ -7066,7 +7066,8 @@ function saveOnWatch(){ store.set("yf.onWatch", [...watch.on]); }
 function watchPlaces(){
   return [...watch.on].filter(id => pod.last[id]).map(id => ({id, posMs: (pod.pos[id] || 0) * 1000, at: pod.last[id], played: pod.played.has(id)}));
 }
-function syncWatch(){ if (watch.link && window.YFNative.watchSync && watch.on.size) try{ window.YFNative.watchSync(JSON.stringify({places: watchPlaces(), autoRemove: store.get("yf.watchAutoRemove", true)})); }catch(e){ logError(e); } }
+// Also runs with nothing left on the watch: episodes it finished and removed still report "played" back
+function syncWatch(){ if (watch.link && window.YFNative.watchSync && (watch.on.size || watch.connected)) try{ window.YFNative.watchSync(JSON.stringify({places: watchPlaces(), autoRemove: store.get("yf.watchAutoRemove", true)})); }catch(e){ logError(e); } }
 // After pausing or finishing an episode that's also on the watch, the watch gets the new place straight away
 let watchSyncT = 0;
 function syncWatchSoon(id){ if (!watch.link || !watch.on.has(id)) return; clearTimeout(watchSyncT); watchSyncT = setTimeout(syncWatch, 800); }
@@ -7209,6 +7210,8 @@ function handleWatch(ev){
       const it = itemById(id); toast("ON YOUR WATCH" + (it && it.title ? ": " + it.title : ""));
     } else if (ev.type === "removed"){
       watch.on.delete(id); saveOnWatch(); refreshWatchButtons(id); refreshPodTags(); renderList();
+      // Usually it was played to the end there: ask for the watch's places so "played" reaches the phone too
+      clearTimeout(watchSyncT); watchSyncT = setTimeout(syncWatch, 800);
     } else if (ev.type === "failed"){
       delete watch.busy[id];
       // The watch couldn't download it itself: send the file from the phone instead (slower, over Bluetooth)

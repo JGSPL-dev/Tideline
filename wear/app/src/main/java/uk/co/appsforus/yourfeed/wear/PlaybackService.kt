@@ -46,6 +46,28 @@ class PlaybackService : MediaSessionService() {
     private var session: MediaSession? = null
     private val ticker = Handler(Looper.getMainLooper())
     private var ticks = 0
+    private var finishing: String? = null
+
+    private fun nearEnd(p: Player): Boolean {
+        val dur = p.duration
+        return dur > 0 && dur != C.TIME_UNSET && p.currentPosition >= dur - Places.NEAR_END_MS
+    }
+
+    /**
+     * Played to the end (or within 45 s of it): marked played, sent to the phone, and taken off the watch if the phone's
+     * setting says so. Safe to call twice for the same episode (end + stop both report it).
+     */
+    private fun finish(player: Player, id: String) {
+        if (finishing == id) return
+        finishing = id
+        Places.finished(this, id); sendPlace(id)
+        if (id != "yf-test-tones" && Settings.autoRemove(this)) {
+            player.clearMediaItems()
+            Store.remove(this, id)
+            runCatching { tellPhone(this, "/yf/removed", id) }
+        }
+        ticker.postDelayed({ if (finishing == id) finishing = null }, 2_000)
+    }
 
     /** Tells the phone where you are in an episode ("/yf/places"); the phone keeps it if it is newer than its own. */
     private fun sendPlace(id: String?) {
@@ -75,19 +97,22 @@ class PlaybackService : MediaSessionService() {
         player.addListener(object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 playing = if (isPlaying) player.currentMediaItem?.mediaId else null
-                if (!isPlaying) { Places.save(this@PlaybackService, player); sendPlace(player.currentMediaItem?.mediaId) }
+                if (isPlaying) return
+                val id = player.currentMediaItem?.mediaId ?: return
+                // Stopped within the last 45 s (fell asleep, headphones dropped near the end): that's finished
+                if (nearEnd(player)) finish(player, id) else { Places.save(this@PlaybackService, player); sendPlace(id) }
             }
 
             override fun onPlaybackStateChanged(state: Int) {
-                if (state == Player.STATE_ENDED) player.currentMediaItem?.mediaId?.let { id ->
-                    Places.finished(this@PlaybackService, id); sendPlace(id)
-                    // Played to the end: off the watch, if the phone's setting says so (on unless turned off)
-                    if (id != "yf-test-tones" && Settings.autoRemove(this@PlaybackService)) {
-                        player.clearMediaItems()
-                        Store.remove(this@PlaybackService, id)
-                        runCatching { tellPhone(this@PlaybackService, "/yf/removed", id) }
-                    }
-                }
+                val id = player.currentMediaItem?.mediaId ?: return
+                if (state == Player.STATE_READY) Places.setDuration(this@PlaybackService, id, player.duration)
+                if (state == Player.STATE_ENDED) finish(player, id)
+            }
+
+            override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                // A file that stops short (a broken download) ends in an error rather than at the end
+                val id = player.currentMediaItem?.mediaId ?: return
+                if (nearEnd(player)) finish(player, id) else { Places.save(this@PlaybackService, player); sendPlace(id) }
             }
         })
         val open = PendingIntent.getActivity(
