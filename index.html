@@ -769,6 +769,9 @@ details summary{cursor:pointer;font-size:13.5px;color:var(--muted)}
 .og-top .og-b.main.big:active{transform:none}
 .og-src{font-family:var(--og-disp);font-size:clamp(28px,10vw,40px);line-height:1.02;text-transform:uppercase;white-space:normal;overflow-wrap:anywhere;margin:6px 0 8px}
 .og-tag{display:inline-block;background:currentColor;padding:3px 8px;font-size:12px;font-weight:700;margin-bottom:8px}
+.og-wsend{position:relative;z-index:2;display:block;width:100%;box-sizing:border-box;margin:-2px 0 10px;padding:6px 10px;font:700 12px/1.2 "Space Mono",monospace;letter-spacing:.04em;color:#000;background:linear-gradient(90deg,var(--og-hot) var(--p,0%),#fff var(--p,0%));border:2px solid #000}
+.og-wsend.bad{background:#fff;color:#000}
+.og-wsend[hidden]{display:none}
 .og-tag{background:#000;color:var(--og-paper)}
 #list > .card.og:nth-of-type(3n+2) .og-tag{background:#fff;color:#000}
 #list > .card.og:nth-of-type(3n+3) .og-tag{background:#000;color:var(--og-hot)}
@@ -4567,6 +4570,8 @@ function ogCard(it){
   const doneWord = done && !isPod ? (it.videoId ? "WATCHED" : "OPENED") : "";
   const tag = [ogAgo(it.date || it.seen), kind, left || (len ? (it.videoId ? clockLen(len) : minsLen(len).toUpperCase()) : ""), isPod && isDownloaded(it.id) ? "DOWNLOADED" : "", isPod && watch.on.has(it.id) ? "ON WATCH" : "", doneWord].filter(Boolean).join(" / ");
   a.append(el("div", "og-tag", tag));
+  // Sending to the watch: a live bar on the post itself (the long-press sheet starts it, so it must show here too)
+  if (isPod && watch.link){ const w = el("div", "og-wsend"); w.dataset.watchTag = it.id; a.append(w); paintWatchTag(w, it.id); }
   const link = el(it.link ? "a" : "span", "cardlink");
   if (it.link){ link.href = it.link; link.target = "_blank"; link.rel = "noopener noreferrer"; }
   link.textContent = it.title || (it.summary || "").slice(0, 160);
@@ -7125,6 +7130,17 @@ function paintWatch(b, id){
 }
 function refreshWatchButtons(id){
   document.querySelectorAll(id ? `[data-watch-for="${CSS.escape(id)}"]` : "[data-watch-for]").forEach(b => paintWatch(b, b.dataset.watchFor));
+  document.querySelectorAll(id ? `[data-watch-tag="${CSS.escape(id)}"]` : "[data-watch-tag]").forEach(w => paintWatchTag(w, w.dataset.watchTag));
+}
+// The bar on a feed post while an episode goes to the watch: "TO WATCH · SENDING 43%" with a fill, or a failure
+function paintWatchTag(w, id){
+  const busy = watch.busy[id] != null, failed = !busy && watch.failed[id];
+  w.hidden = !busy && !failed;
+  if (w.hidden) return;
+  const pct = busy ? (watch.busy[id] === -1 ? (dl.busy[id] | 0) : watch.busy[id]) : 0;
+  w.textContent = failed ? "COULDN'T SEND TO WATCH · HOLD TO RETRY" : "TO WATCH · " + watchWord(id);
+  w.style.setProperty("--p", Math.max(0, Math.min(100, pct)) + "%");
+  w.classList.toggle("bad", !!failed);
 }
 function ogWatchBtn(it){
   const b = el("button", "og-b oge-watch"); b.type = "button"; b.dataset.watchFor = it.id;

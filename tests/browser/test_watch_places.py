@@ -46,3 +46,16 @@ def test_finished_on_watch_reaches_phone_after_removal(app):
     p.evaluate("yfWatch({type:'places', places:[{id:'ep1',posMs:0,at:5000,played:true}]})")
     assert "ep1" in p.evaluate("JSON.parse(localStorage.getItem('yf.played'))")
     assert "ep1" not in p.evaluate("JSON.parse(localStorage.getItem('tl.podPos'))")
+
+def test_sending_progress_shows_on_the_feed_post(app):
+    a = app(init=INIT)
+    p = a.page
+    p.wait_for_function("!!window.yfWatch")
+    p.wait_for_selector("[data-watch-tag]", state="attached", timeout=8000)
+    eid = p.get_attribute("[data-watch-tag]", "data-watch-tag")
+    bar = f'[data-watch-tag="{eid}"]'
+    assert p.is_hidden(bar)
+    p.evaluate(f"yfWatch({{type:'progress', id:{eid!r}, pct:43}})")
+    assert "43%" in p.inner_text(bar)
+    p.evaluate(f"yfWatch({{type:'saved', id:{eid!r}}})")
+    p.wait_for_function(f"!document.querySelector('[data-watch-tag=\"{eid}\"]') || document.querySelector('[data-watch-tag=\"{eid}\"]').hidden")
