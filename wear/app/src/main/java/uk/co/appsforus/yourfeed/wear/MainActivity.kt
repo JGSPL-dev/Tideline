@@ -36,6 +36,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -188,6 +190,25 @@ private fun rememberNow(): Now {
     return now
 }
 
+/**
+ * A number that changes whenever the stored episodes, downloads or places change (and every 2 s as a safety net), so
+ * the list redraws while nothing is playing: download progress, a finished download, an episode removed.
+ */
+@Composable
+private fun rememberStoreVersion(): Int {
+    val ctx = LocalContext.current
+    var v by remember { mutableIntStateOf(0) }
+    DisposableEffect(Unit) {
+        val prefs = listOf("episodes", "places").map { ctx.getSharedPreferences(it, android.content.Context.MODE_PRIVATE) }
+        // Held here: Android keeps only a weak reference to listeners
+        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> v++ }
+        prefs.forEach { it.registerOnSharedPreferenceChangeListener(listener) }
+        onDispose { prefs.forEach { it.unregisterOnSharedPreferenceChangeListener(listener) } }
+    }
+    LaunchedEffect(Unit) { while (true) { delay(2_000); v++ } }
+    return v
+}
+
 /** Starts an episode from your place in it (or carries on if it's already loaded). */
 private fun start(ctx: android.content.Context, c: MediaController?, e: Episode) {
     c ?: return
@@ -250,8 +271,10 @@ private fun clock(ms: Long): String {
 private fun EpisodeList(open: (Episode) -> Unit, askRemove: (Episode) -> Unit) {
     val ctx = LocalContext.current
     val now = rememberNow()
-    // Read again on every redraw (twice a second), so episodes arriving from the phone appear by themselves
-    val list = Episodes.all(ctx)
+    // Read again whenever the store changes, so downloads and episodes arriving from the phone show by themselves
+    val version = rememberStoreVersion()
+    val list = remember(version) { Episodes.all(ctx) }
+    val downloading = remember(version) { Store.downloading(ctx) }
     val state = rememberScalingLazyListState()
     ScalingLazyColumn(
         modifier = Modifier.fillMaxSize().background(Black),
@@ -301,7 +324,7 @@ private fun EpisodeList(open: (Episode) -> Unit, askRemove: (Episode) -> Unit) {
             }
         }
         // Episodes the watch is still downloading
-        items(Store.downloading(ctx)) { (title, pct) ->
+        items(downloading) { (title, pct) ->
             Box(
                 modifier = Modifier.fillMaxWidth().clip(Sharp).border(2.dp, DarkGrey, Sharp)
                     .padding(horizontal = 12.dp, vertical = 9.dp),
