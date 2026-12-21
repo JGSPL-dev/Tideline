@@ -193,6 +193,26 @@ public class MediaSessionPlugin extends Plugin {
         call.resolve();
     }
 
+    // YourFeed fork: the episode plays in the page, and Android freezes a WebView's page process once it's out of sight
+    // and nothing has played for a while. A headphone or lock-screen "play" then waited until the app was opened. While
+    // an episode is loaded (playing or paused), the page process is kept at "important" even when not visible; once
+    // playback ends it goes back to the normal setting.
+    private Boolean pageAwake = null;
+    private void keepPageAwake(boolean on) {
+        if (pageAwake != null && pageAwake == on) return;
+        pageAwake = on;
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.O) return;
+        try {
+            getActivity().runOnUiThread(() -> {
+                try {
+                    android.webkit.WebView w = getBridge().getWebView();
+                    if (w != null) w.setRendererPriorityPolicy(
+                        on ? android.webkit.WebView.RENDERER_PRIORITY_IMPORTANT : android.webkit.WebView.RENDERER_PRIORITY_BOUND, !on);
+                } catch (Throwable e) { Log.w(TAG, "renderer priority", e); }
+            });
+        } catch (Throwable e) { Log.w(TAG, "renderer priority", e); }
+    }
+
     private void updateServicePlaybackState() {
         if (playbackState.equals("playing")) {
             service.setPlaybackState(PlaybackStateCompat.STATE_PLAYING);
@@ -211,6 +231,7 @@ public class MediaSessionPlugin extends Plugin {
         playbackState = call.getString("playbackState", playbackState);
 
         final boolean playback = playbackState.equals("playing") || playbackState.equals("paused");
+        keepPageAwake(playback);
         stopper.removeCallbacks(stopLater);
         if (startServiceOnlyDuringPlayback && service == null && playback) {
             startMediaService();
