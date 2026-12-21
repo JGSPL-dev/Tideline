@@ -1,0 +1,10 @@
+Copyright (c) 2026 Apps For Us. All rights reserved.
+
+YourFeed, including its source code, design, artwork and catalogue, is proprietary.
+The code is published here for transparency only. No permission is granted to copy,
+modify, distribute, sublicense or sell any part of it, or to use it to build or run
+another app or service, without written permission from Apps For Us.
+
+Third-party parts keep their own licences:
+- Fonts in fonts/ and wear/app/src/main/res/font/: SIL Open Font License (see fonts/LICENSE-*.txt).
+- app/plugins/media-session/: MIT licence (see app/plugins/media-session/LICENSE).

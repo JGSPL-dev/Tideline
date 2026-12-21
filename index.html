@@ -2305,9 +2305,7 @@ function notFeedReason(t){
 }
 const ROUTE_NAMES = {ytapi: "YourFeed service (shared copy)", ytfeed: "YouTube feed", ytplaylist: "YouTube uploads feed", ytpage: "YouTube channel page", phone: "Reddit RSS, from your phone", reddit: "Reddit, from this device", direct: IS_APP ? "Direct from your phone" : "Direct from this browser", service: "YourFeed service"};
 // Google News topics and searches have a stand-in: Bing News, read with the same words (1 Dec 2026). Used while Google
-// is refusing (the app's cooling-off, the website's "busy") or when a topic comes back empty. Bing's terms allow its
-// feeds in a feed reader for personal, non-commercial use: fine for testing, needs Microsoft's permission for a
-// commercial launch.
+// is refusing (the app's cooling-off, the website's "busy") or when a topic comes back empty.
 function bingFor(gnUrl, feed){
   try{
     const u = new URL(gnUrl); if (u.hostname !== "news.google.com") return null;
@@ -7141,7 +7139,7 @@ function ogWatchBtn(it){
   paintWatch(b, it.id); return b;
 }
 // The watch downloads the episode itself from the podcast, over its own Wi-Fi when it can (sending the file from
-// the phone goes over Bluetooth: ~40% of an episode in 5 min on Josh's watch). Only if the watch can't download it
+// the phone goes over Bluetooth: ~40% of an episode in 5 min in testing). Only if the watch can't download it
 // does the phone send the file (sendFileToWatch), downloading it here first if needed.
 function sendToWatch(it){
   if (!watch.link || watch.busy[it.id] != null) return;

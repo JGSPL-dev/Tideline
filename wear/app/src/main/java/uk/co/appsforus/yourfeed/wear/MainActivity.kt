@@ -138,7 +138,7 @@ private val SPEEDS = listOf(1f, 1.25f, 1.5f, 2f)
 /**
  * The player connection, read by every screen at the moment it needs it. Screens used to keep the controller they
  * were drawn with; after the app went to the background that one was released, so on return the player showed
- * "Nothing playing" while an episode played (Josh, 20 Dec).
+ * "Nothing playing" while an episode played (found in testing, 20 Dec).
  */
 object Ctl { @Volatile var c: MediaController? = null }
 

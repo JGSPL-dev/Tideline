@@ -1,5 +1,5 @@
 name: Android build
-# Manual only: changes are batched and the app is rebuilt when Josh asks.
+# Manual only: changes are batched and the app is rebuilt when asked.
 on:
   workflow_dispatch:
 permissions:

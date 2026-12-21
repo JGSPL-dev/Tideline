@@ -32,7 +32,7 @@ import kotlin.coroutines.resume
 
 /**
  * Downloads an episode straight from the podcast onto the watch. Sending the file from the phone goes over
- * Bluetooth (about 40% of an episode in 5 minutes on Josh's Ultra 2), so the watch asks Android for its fast
+ * Bluetooth (about 40% of an episode in 5 minutes in testing), so the watch asks Android for its fast
  * Wi-Fi connection and fetches the file itself; without Wi-Fi it uses whatever connection the watch has. Resumes
  * where it stopped if it's interrupted (Range), and reports progress to the phone ("/yf/progress").
  * If it can't download at all it tells the phone ("/yf/failed" with phone = true), which then sends the file itself.
