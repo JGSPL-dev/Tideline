@@ -1,18 +1,10 @@
 {
  "shop": "Cash Converters",
- "updated": "2026-12-21T19:09:42.140Z",
+ "updated": "2026-12-22T01:34:09.946Z",
  "feeds": [
   {
    "name": "Newest listings",
    "file": "all.xml"
-  },
-  {
-   "name": "Gaming",
-   "file": "gaming.xml"
-  },
-  {
-   "name": "Phones, Cameras & Computers",
-   "file": "phones-cameras--computers.xml"
   },
   {
    "name": "Jewellery & Fashion",
@@ -21,6 +13,14 @@
   {
    "name": "Music, TV & Video",
    "file": "music-tv--video.xml"
+  },
+  {
+   "name": "Gaming",
+   "file": "gaming.xml"
+  },
+  {
+   "name": "Phones, Cameras & Computers",
+   "file": "phones-cameras--computers.xml"
   },
   {
    "name": "Tools, Motor & Hardware",
