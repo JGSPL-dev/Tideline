@@ -61,7 +61,7 @@ class PlaybackService : MediaSessionService() {
         if (finishing == id) return
         finishing = id
         Places.finished(this, id); sendPlace(id)
-        if (id != "yf-test-tones" && Settings.autoRemove(this)) {
+        if (Settings.autoRemove(this)) {
             player.clearMediaItems()
             Store.remove(this, id)
             runCatching { tellPhone(this, "/yf/removed", id) }
@@ -71,7 +71,7 @@ class PlaybackService : MediaSessionService() {
 
     /** Tells the phone where you are in an episode ("/yf/places"); the phone keeps it if it is newer than its own. */
     private fun sendPlace(id: String?) {
-        if (id == null || id == "yf-test-tones") return
+        if (id == null) return
         runCatching { tellPhone(this, "/yf/places", Places.export(this, listOf(id)).toString()) }
     }
 

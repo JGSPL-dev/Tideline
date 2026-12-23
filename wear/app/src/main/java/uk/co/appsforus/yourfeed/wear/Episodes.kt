@@ -9,20 +9,12 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 
-/** One episode on the watch. Build 1 has only the test episode built into the app; build 2 adds episodes sent from the phone. */
+/** One episode on the watch: sent from the phone, downloaded by the watch (FetchWorker) or sent over Bluetooth (LinkService). */
 data class Episode(val id: String, val title: String, val show: String, val uri: String, val lengthMs: Long, val startMs: Long = 0)
 
 object Episodes {
-    private fun testEpisode(ctx: Context) = Episode(
-        id = "yf-test-tones",
-        title = "Test tones",
-        show = "YourFeed",
-        uri = "android.resource://${ctx.packageName}/${R.raw.test_episode}",
-        lengthMs = 5 * 60_000L,
-    )
-
-    /** Episodes sent from the phone (newest first); the test tones only while there are none. */
-    fun all(ctx: Context): List<Episode> = Store.list(ctx).ifEmpty { listOf(testEpisode(ctx)) }
+    /** Episodes on the watch, newest first. */
+    fun all(ctx: Context): List<Episode> = Store.list(ctx)
 
     fun byId(ctx: Context, id: String?): Episode? = all(ctx).firstOrNull { it.id == id }
 
@@ -34,8 +26,8 @@ object Episodes {
 }
 
 /**
- * Your place in each episode, kept on the watch. Each place carries the time it last moved, so that in build 3
- * the phone and watch can swap places and the most recent change wins.
+ * Your place in each episode, kept on the watch. Each place carries the time it last moved, so the phone and watch
+ * can swap places and the most recent change wins (LinkService "/yf/sync" and "/yf/places").
  */
 object Places {
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("places", Context.MODE_PRIVATE)
@@ -100,7 +92,7 @@ object Places {
     /** Ids of every episode with a recorded change in the last 30 days, including ones already removed from the watch. */
     fun recentIds(ctx: Context): List<String> {
         val since = System.currentTimeMillis() - 30L * 24 * 3600 * 1000
-        return prefs(ctx).all.mapNotNull { (k, v) -> if (k.startsWith("at_") && k != "at_yf-test-tones" && (v as? Long ?: 0L) > since) k.removePrefix("at_") else null }
+        return prefs(ctx).all.mapNotNull { (k, v) -> if (k.startsWith("at_") && (v as? Long ?: 0L) > since) k.removePrefix("at_") else null }
     }
 
     fun export(ctx: Context, ids: List<String>): JSONArray {

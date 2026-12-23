@@ -1,5 +1,5 @@
-// YourFeed for Wear OS: plays podcast episodes on the watch (see claude/yourfeed-watch-plan.md).
-// Same app ID and signing key as the phone app, so the two can talk to each other (build 2).
+// YourFeed for Wear OS: plays podcast episodes sent from the phone app, through Bluetooth headphones (see wear/README.md).
+// Same app ID and signing key as the phone app: Wear OS only lets apps with both the same talk to each other.
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -31,7 +31,11 @@ android {
     }
     buildTypes {
         release {
-            isMinifyEnabled = false
+            // Leaves out code and resources the app never uses (R8). Names are kept (proguard-rules.pro), so crash
+            // reports stay readable.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             isDebuggable = false
             if (ksFile != null) signingConfig = signingConfigs.getByName("release")
         }

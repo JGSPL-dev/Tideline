@@ -90,7 +90,7 @@ All of that is in `android.yml`. To build on your own computer, run the same ste
 
 Run Actions → "Watch build" (`wear.yml`). It adds `yourfeed-watch.apk` to the same `test-build` release.
 
-- **Project:** `wear/` is an ordinary Gradle project (Kotlin, Compose for Wear OS, Media3), so Android Studio opens it directly.
+- **Project:** `wear/` is an ordinary Gradle project (Kotlin, Compose for Wear OS, Media3), so Android Studio opens it directly. `wear/README.md` describes each file and the messages between phone and watch.
 - **Version numbers:** versionCode `20000 + run`. This must stay below the phone's, so the watch APK can never install over the phone app (they share the app ID and key).
 - **Installing:** turn on wireless debugging on the watch, then use `adb install yourfeed-watch.apk`, or an installer app on the phone.
 

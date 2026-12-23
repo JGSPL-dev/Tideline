@@ -97,3 +97,11 @@ class LinkService : WearableListenerService() {
         }
     }
 }
+
+/** Tells the phone app (every connected phone) something changed here, e.g. an episode removed on the watch. */
+fun tellPhone(ctx: android.content.Context, path: String, body: String) {
+    val w = com.google.android.gms.wearable.Wearable.getNodeClient(ctx)
+    w.connectedNodes.addOnSuccessListener { nodes ->
+        nodes.forEach { com.google.android.gms.wearable.Wearable.getMessageClient(ctx).sendMessage(it.id, path, body.toByteArray(Charsets.UTF_8)) }
+    }
+}
