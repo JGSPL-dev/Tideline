@@ -58,38 +58,13 @@ async function deleteDownload(id, quiet){
   if (!quiet) toast("Download removed");
   refreshDlButtons(id); renderDlSummary(); refreshPodTags();
 }
-const ICON_DL = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>';
-const ICON_DL_DONE = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l3 3 5-6"/></svg>';
+// Download buttons (data-dl-for): DOWNLOAD, 43%, DOWNLOADED (filled; tap once more within 3 s to remove), RETRY
 function paintDl(b, id){
   const busy = dl.busy[id];
-  if (b.classList.contains("og-dl")){
-    // Off-grid: DOWNLOAD, 43%, DOWNLOADED (filled; tap once more within 3 s to remove), RETRY
-    const done = isDownloaded(id);
-    b.textContent = busy != null ? busy + "%" : done ? (b.dataset.arm ? "REMOVE?" : "DOWNLOADED") : dl.failed[id] ? "RETRY" : "DOWNLOAD";
-    b.classList.toggle("on", done);
-    b.setAttribute("aria-label", busy != null ? `Downloading, ${busy} percent` : done ? (b.dataset.arm ? "Tap again to remove the download" : "Downloaded. Tap to remove") : "Download for offline listening");
-    return;
-  }
-  if (b.classList.contains("dl-icon")){
-    // Small icon next to Save and Share: arrow, then the percentage, then a tick when it's on the phone
-    if (busy != null) b.innerHTML = `<span class="dl-pct">${busy}%</span>`;
-    else b.innerHTML = isDownloaded(id) ? ICON_DL_DONE : ICON_DL;
-    b.title = busy != null ? "Downloading" : isDownloaded(id) ? "Downloaded (tap to remove)" : "Download for offline listening";
-    b.setAttribute("aria-label", busy != null ? `Downloading, ${busy} percent` : isDownloaded(id) ? "Downloaded. Tap to remove the download" : "Download for offline listening");
-    b.classList.toggle("on", isDownloaded(id));
-    return;
-  }
-  if (b.classList.contains("pp-dl")){
-    // Player button: icon and a one-word label, like Save and Share
-    b.innerHTML = busy != null ? `<span class="dl-pct">${busy}%</span>` : isDownloaded(id) ? ICON_DL_DONE : ICON_DL;
-    b.append(el("span", null, busy != null ? "Downloading" : isDownloaded(id) ? "Downloaded" : "Download"));
-    b.setAttribute("aria-label", busy != null ? `Downloading, ${busy} percent` : isDownloaded(id) ? "Downloaded. Tap to remove the download" : "Download for offline listening");
-    b.classList.toggle("on", isDownloaded(id));
-    return;
-  }
-  b.textContent = busy != null ? `Downloading ${busy}%` : isDownloaded(id) ? "Downloaded ✓ · Remove" : "Download";
-  b.setAttribute("aria-label", busy != null ? `Downloading, ${busy} percent` : isDownloaded(id) ? "Downloaded. Tap to remove the download" : "Download for offline listening");
-  b.classList.toggle("on", isDownloaded(id));
+  const done = isDownloaded(id);
+  b.textContent = busy != null ? busy + "%" : done ? (b.dataset.arm ? "REMOVE?" : "DOWNLOADED") : dl.failed[id] ? "RETRY" : "DOWNLOAD";
+  b.classList.toggle("on", done);
+  b.setAttribute("aria-label", busy != null ? `Downloading, ${busy} percent` : done ? (b.dataset.arm ? "Tap again to remove the download" : "Downloaded. Tap to remove") : "Download for offline listening");
 }
 function refreshDlButtons(id){ document.querySelectorAll(`[data-dl-for="${CSS.escape(id)}"]`).forEach(b => paintDl(b, id)); refreshWatchButtons(id); }
 function renderDlSummary(){

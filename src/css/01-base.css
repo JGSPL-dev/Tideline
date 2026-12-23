@@ -50,7 +50,6 @@ button,input{font:inherit;color:inherit}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 [hidden]{display:none!important}
 .top{position:relative}
-
 .app.solo{display:block;height:auto;max-width:760px;margin:0 auto}
 .app.solo .feedcol{border-right:0}
 .app.solo .pane{display:none}
@@ -70,36 +69,16 @@ html:has(.app.solo),body:has(.app.solo){height:auto}
 .cact svg{width:17px;height:17px}
 .flags{display:inline-flex;gap:5px;align-items:center;flex:none}
 .tag.len{font-variant-numeric:tabular-nums;letter-spacing:0;text-transform:none}
-
 .thumb .ago{position:absolute;top:8px;left:8px;z-index:2;background:rgba(15,18,23,.62);color:#fff;font-size:12.5px;font-weight:600;line-height:1;padding:9px 11px;border-radius:99px;white-space:nowrap;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
-
 /* List: no gap column when there's no picture, so Save/Share line up at the right edge on every card */
 :root:not([data-layout="magazine"]) .card{column-gap:0}
 :root:not([data-layout="magazine"]) .card > .thumb{margin-left:14px}
 :root:not([data-layout="magazine"]){--tw:92px}
 :root:not([data-layout="magazine"])[data-thumbs="large"]{--tw:132px}
 /* Cards without a picture keep Save/Share in the same place as cards with one */
-
 .toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:14px;font-weight:600;z-index:80;box-shadow:0 6px 20px rgba(0,0,0,.25);max-width:calc(100vw - 32px)}
 body.has-mini .toast{bottom:calc(110px + env(safe-area-inset-bottom,0px))}
 .iorow{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-.rp-sum{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:var(--surface);border:1px solid var(--line);border-radius:12px}
-.rp-sum div{padding:10px 12px;display:flex;flex-direction:column;gap:2px}
-.rp-sum div + div{border-left:1px solid var(--line)}
-.rp-sum b{font-size:22px}
-.rp-sum span{font-size:12px;color:var(--muted)}
-.rp-h{font:700 12px var(--ui);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:6px 0 0}
-.rp-causes{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
-.rp-causes li{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;align-items:baseline;font-size:14px}
-.rp-causes .n{font-weight:800;color:#e8590c;min-width:2ch;text-align:right}
-.rp-list{list-style:none;margin:0;padding:0;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
-.rp-list li{padding:10px 12px;display:flex;flex-direction:column;gap:3px;font-size:13.5px}
-.rp-list li + li{border-top:1px solid var(--line)}
-.rp-list .t{display:flex;gap:8px;align-items:center;font-weight:700;font-size:14.5px}
-.rp-list .t span:not(.hdot){flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.rp-causes .n.good{color:#2b8a3e}
-.rp-list .d{color:var(--muted)}
-.rp-list .e{color:var(--danger,#c92a2a)}
 .empty.welcome{text-align:left;padding:28px 12px;display:flex;flex-direction:column;gap:12px;align-items:flex-start}
 .empty.welcome h3{font:800 30px/1.1 "Bricolage Grotesque",var(--ui);letter-spacing:-.02em;margin:0;color:var(--ink)}
 .empty.welcome .accent{color:var(--brand)}
@@ -169,4 +148,3 @@ body.has-mini .totop{bottom:calc(96px + env(safe-area-inset-bottom,0px))}
 .preview .card{pointer-events:none}
 .app{display:grid;grid-template-columns:minmax(360px,440px) minmax(0,1fr);height:100dvh}
 .feedcol{display:flex;flex-direction:column;min-height:0;min-width:0;border-right:1px solid var(--line)}
-

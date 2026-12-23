@@ -11,7 +11,7 @@
 :root[data-tone="basic"] #list > .card.og .og-b.on{background:#000;color:var(--og-paper);border-color:#000}
 :root[data-tone="basic"] #list > .card.og .og-acts .cact{color:#000;border-color:#000}
 /* straight pictures and logos, thinner frames */
-:root[data-tone="basic"] :is(.og-logo,.og-pic,.ogsh-pic,.oge-art,.og-top .og-b.main.big,.og-toast,.toast),:root[data-tone="basic"] .card.og:nth-of-type(n) :is(.og-logo,.og-pic,.ogsh-pic,.og-top .og-b.main.big){transform:none}
+:root[data-tone="basic"] :is(.og-logo,.og-pic,.ogsh-pic,.oge-art,.og-top .og-b.main.big,.toast),:root[data-tone="basic"] .card.og:nth-of-type(n) :is(.og-logo,.og-pic,.ogsh-pic,.og-top .og-b.main.big){transform:none}
 :root[data-tone="basic"] .article-page.og-rd .reader .art-hero{transform:none}
 :root[data-tone="basic"] .og-logo{border-width:2px;border-color:#000}
 :root[data-tone="basic"] .og-pic,:root[data-tone="basic"] .ogsh-pic,:root[data-tone="basic"] .oge-art{border-width:2px;border-color:#000}

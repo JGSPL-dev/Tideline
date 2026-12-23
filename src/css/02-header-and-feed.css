@@ -94,9 +94,7 @@
 .open:hover{background:var(--accent-soft)}
 .thumb img{width:100%;height:100%;object-fit:cover;display:block}
 
-.dl-icon.on{color:#2b8a3e}
 
-.dl-pct{font:700 10.5px var(--ui)}
 .thumb.vid::after{content:"";position:absolute;inset:auto auto 6px 6px;width:22px;height:22px;border-radius:50%;background:rgba(0,0,0,.65) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='white' d='M9 7v10l8-5z'/%3E%3C/svg%3E") center/16px no-repeat}
 .more{padding:20px;text-align:center;color:var(--muted);font-size:13px}
 .empty{padding:40px 16px;text-align:center;color:var(--muted)}

@@ -8,4 +8,6 @@ Websites, YouTube channels, podcasts, Google News topics, Bluesky and Mastodon, 
 - `app/`: the Android app (Capacitor). `wear/`: the Wear OS watch app.
 - `service/`: the YourFeed service, a small locked-down Cloudflare Worker the website uses to read feeds.
 
+Working on it: see `DEVELOPING.md`.
+
 © 2026 Apps For Us. All rights reserved; see `LICENSE`. Fonts are under the SIL Open Font License (see `fonts/`). The media-session plugin in `app/plugins/media-session` is a fork of [jofr/capacitor-media-session](https://github.com/jofr/capacitor-media-session) (MIT).
