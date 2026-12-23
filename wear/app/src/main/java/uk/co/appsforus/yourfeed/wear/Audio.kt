@@ -13,6 +13,13 @@ fun hasHeadphones(ctx: Context): Boolean = headphones(ctx) != null
 /** The connected headphones' name (as the watch shows it), or null when there are none. */
 fun headphonesName(ctx: Context): String? = headphones(ctx)?.productName?.toString()?.takeIf { it.isNotBlank() }
 
+/**
+ * Where the sound is going right now: the watch speaker when it's chosen (and the watch has one), or when no headphones
+ * are connected; otherwise the headphones. The SOUND button and the Sound screen both show this.
+ */
+fun soundOnSpeaker(ctx: Context): Boolean =
+    (uk.co.appsforus.yourfeed.wear.Settings.useSpeaker(ctx) && watchSpeaker(ctx) != null) || !hasHeadphones(ctx)
+
 /** The watch's own speaker, if it has one. */
 fun watchSpeaker(ctx: Context): AudioDeviceInfo? =
     ctx.getSystemService(AudioManager::class.java)?.getDevices(AudioManager.GET_DEVICES_OUTPUTS)

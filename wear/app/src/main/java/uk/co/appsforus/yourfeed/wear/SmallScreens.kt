@@ -63,10 +63,13 @@ internal fun HeadphonesScreen(onReady: (speaker: Boolean) -> Unit) {
 internal fun SoundScreen() {
     val ctx = LocalContext.current
     val version = rememberStoreVersion()   // redraws when the choice changes, and every 2 s for headphones coming and going
-    val speaker = remember(version) { Settings.useSpeaker(ctx) }
+    val onSpeaker = remember(version) { soundOnSpeaker(ctx) }
     val name = remember(version) { headphonesName(ctx) }
+    val connected = remember(version) { hasHeadphones(ctx) }
     val hasSpeaker = remember { watchSpeaker(ctx) != null }
     val state = rememberScalingLazyListState()
+    // The one in use is filled yellow, the other outlined
+    val look = { used: Boolean -> if (used) Triple(Yellow, Black, null) else Triple(Black, White, White) }
     ScalingLazyColumn(
         modifier = Modifier.fillMaxSize().background(Black),
         state = state,
@@ -76,22 +79,22 @@ internal fun SoundScreen() {
         item { Head("Sound", Yellow, 22.sp, 1) }
         item {
             Label(
-                when { speaker -> "PLAYING ON THE WATCH SPEAKER"; name != null -> "PLAYING ON ${name.uppercase()}"; else -> "NO HEADPHONES CONNECTED" },
+                if (onSpeaker) "PLAYING ON THE WATCH SPEAKER" else "PLAYING ON ${(name ?: "HEADPHONES").uppercase()}",
                 White, 10.sp, align = TextAlign.Center, lines = 2, modifier = Modifier.padding(horizontal = 12.dp),
             )
         }
-        // The chosen one is filled yellow, the other outlined
+        // Headphones: the connected pair's name, or CONNECT HEADPHONES (opens Bluetooth) when none are connected
         item {
-            WordBlock("Headphones", {
+            val (bg, fg, edge) = look(!onSpeaker)
+            WordBlock(if (connected) (name ?: "Headphones") else "Connect headphones", {
                 Settings.setUseSpeaker(ctx, false)
                 if (!hasHeadphones(ctx)) openBluetooth(ctx)
-            }, Modifier.fillMaxWidth(), if (!speaker) Yellow else Black, if (!speaker) Black else White, if (!speaker) null else White)
+            }, Modifier.fillMaxWidth(), bg, fg, edge)
         }
         if (hasSpeaker) item {
-            WordBlock("Watch speaker", { Settings.setUseSpeaker(ctx, true) },
-                Modifier.fillMaxWidth(), if (speaker) Yellow else Black, if (speaker) Black else White, if (speaker) null else White)
+            val (bg, fg, edge) = look(onSpeaker)
+            WordBlock("Watch speaker", { Settings.setUseSpeaker(ctx, true) }, Modifier.fillMaxWidth(), bg, fg, edge)
         }
-        item { WordBlock("Connect headphones", { openBluetooth(ctx) }, Modifier.fillMaxWidth(), Black, White, DarkGrey) }
         item { Label("Swipe right to go back", Grey, 10.sp, bold = false) }
     }
 }

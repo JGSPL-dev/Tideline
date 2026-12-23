@@ -50,7 +50,7 @@ internal fun EpisodeList(open: (Episode) -> Unit, askRemove: (Episode) -> Unit, 
         // Where the sound goes; tap to change it (re-read with the list every 2 s, so headphones coming and going show)
         item {
             val word = remember(version) {
-                when { Settings.useSpeaker(ctx) -> "WATCH SPEAKER"; hasHeadphones(ctx) -> "HEADPHONES"; else -> "NO HEADPHONES" }
+                if (soundOnSpeaker(ctx)) "WATCH SPEAKER" else "HEADPHONES"
             }
             Block(openSound, Modifier.height(30.dp).padding(horizontal = 18.dp).fillMaxWidth(), Black, White, White) {
                 Label("SOUND · $word", White, 10.sp)
