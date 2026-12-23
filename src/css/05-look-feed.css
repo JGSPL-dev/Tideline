@@ -60,6 +60,8 @@
 .og-tag{display:inline-block;background:currentColor;padding:3px 8px;font-size:12px;font-weight:700;margin-bottom:8px}
 .og-wsend{position:relative;z-index:2;display:block;width:100%;box-sizing:border-box;margin:-2px 0 10px;padding:6px 10px;font:700 12px/1.2 "Space Mono",monospace;letter-spacing:.04em;color:#000;background:linear-gradient(90deg,var(--og-hot) var(--p,0%),#fff var(--p,0%));border:2px solid #000}
 .og-wsend.bad{background:#fff;color:#000}
+.og-wstop{position:absolute;top:-2px;right:-2px;bottom:-2px;width:44px;border:2px solid #000;background:var(--og-paper,#FFE600);color:#000;font:700 16px/1 "Space Mono",monospace;cursor:pointer}
+.og-wsend:has(.og-wstop){padding-right:52px}
 .og-wsend[hidden]{display:none}
 .og-tag{background:#000;color:var(--og-paper)}
 #list > .card.og:nth-of-type(3n+2) .og-tag{background:#fff;color:#000}

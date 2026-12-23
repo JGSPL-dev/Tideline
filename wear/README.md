@@ -46,6 +46,7 @@ The phone's side is `app/native/WatchLink.java`. It finds the watch by the capab
 | `/yf/episodes` | watch | `[ids]` | The answer |
 | `/yf/sync` | phone | `{places, autoRemove}` | The phone's places, and its "remove once played" setting |
 | `/yf/places` | watch | `[{id, posMs, at, played}]` | The watch's places (after a sync, on pause, at the end and each minute while playing) |
+| `/yf/cancel` | phone | `{id, key}` | Stop getting this episode (the phone's ✕, or no progress for 3 minutes): the download stops and partial files are deleted |
 | `/yf/remove` | phone | id | Remove this episode from the watch |
 | `/yf/removed` | watch | id | An episode was removed on the watch |
 | `/yf/crash` | watch | `{text, at}` | The watch app crashed; shown in the phone's Source health |

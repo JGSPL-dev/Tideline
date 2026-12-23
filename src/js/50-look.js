@@ -117,7 +117,8 @@ function ogSheet(it){
       refreshPodTags(); renderList(); toast(played ? "MARKED NOT PLAYED" : "MARKED PLAYED");
     });
     if (watch.link && (watch.connected || watch.on.has(it.id)))
-      add(watch.on.has(it.id) ? "REMOVE FROM WATCH" : "SEND TO WATCH", () => watch.on.has(it.id) ? removeFromWatch(it) : sendToWatch(it));  } else {
+      if (watch.busy[it.id] != null) add("STOP SENDING TO WATCH", () => stopWatchSend(it.id));
+      else add(watch.on.has(it.id) ? "REMOVE FROM WATCH" : "SEND TO WATCH", () => watch.on.has(it.id) ? removeFromWatch(it) : sendToWatch(it));  } else {
     // Articles and videos: the same choice, kept in the read list (opened / watched); the slab turns white once done
     const done = state.read.has(it.id), word = it.videoId || typeOf(it) === "videos" ? "WATCHED" : "READ";
     add(done ? "MARK NOT " + word : "MARK " + word, () => {

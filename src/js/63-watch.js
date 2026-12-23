@@ -3,7 +3,10 @@
 // The YourFeed watch app (Wear OS): episodes sent from here play on the watch without the phone. The Android app
 // talks to the watch through YFNative (MainActivity → WatchLink.java); answers come back through window.yfWatch.
 const watch = {link: !!(window.YFNative && window.YFNative.watchStatus), connected: false, name: "",
-  on: new Set(store.get("yf.onWatch", [])), busy: {}, failed: {}, arm: {}, viaPhone: {}};
+  on: new Set(store.get("yf.onWatch", [])), busy: {}, failed: {}, arm: {}, viaPhone: {},
+  stopped: {}, lastPct: {}, lastMove: {}};
+// A send that hasn't moved for this long is stopped by itself (shown as COULDN'T SEND, with RETRY)
+const WATCH_STALL_MS = 3 * 60 * 1000;
 state.dlWifi = store.get("yf.dlWifi", true); state.dlAutoDelete = store.get("yf.dlAutoDelete", true);
 
 // ---- Send to watch ---------------------------------------------------------------------------------------------
@@ -67,9 +70,10 @@ function watchWord(id){
 function paintWatch(b, id){
   const show = watch.link && (watch.connected || watch.on.has(id) || watch.busy[id] != null);
   b.hidden = !show;
-  b.textContent = watchWord(id);
+  const busy = watch.busy[id] != null;
+  b.textContent = watchWord(id) + (busy ? "  ✕" : "");
   b.classList.toggle("on", watch.on.has(id));
-  b.setAttribute("aria-label", watchWord(id).toLowerCase());
+  b.setAttribute("aria-label", busy ? watchWord(id).toLowerCase() + ", tap to stop" : watchWord(id).toLowerCase());
 }
 function refreshWatchButtons(id){
   document.querySelectorAll(id ? `[data-watch-for="${CSS.escape(id)}"]` : "[data-watch-for]").forEach(b => paintWatch(b, b.dataset.watchFor));
@@ -82,6 +86,13 @@ function paintWatchTag(w, id){
   if (w.hidden) return;
   const pct = busy ? (watch.busy[id] === -1 ? (dl.busy[id] | 0) : watch.busy[id]) : 0;
   w.textContent = failed ? "COULDN'T SEND TO WATCH · HOLD TO RETRY" : "TO WATCH · " + watchWord(id);
+  if (busy){
+    const x = el("button", "og-wstop", "✕"); x.type = "button"; x.setAttribute("aria-label", "Stop sending to the watch");
+    // pointerdown too: the post's long-press timer mustn't start from a tap on the ✕
+    x.addEventListener("pointerdown", e => e.stopPropagation());
+    x.onclick = e => { e.preventDefault(); e.stopPropagation(); stopWatchSend(id); };
+    w.append(x);
+  }
   w.style.setProperty("--p", Math.max(0, Math.min(100, pct)) + "%");
   w.classList.toggle("bad", !!failed);
 }
@@ -89,7 +100,7 @@ function ogWatchBtn(it){
   const b = el("button", "og-b oge-watch"); b.type = "button"; b.dataset.watchFor = it.id;
   b.onclick = e => {
     e.preventDefault(); e.stopPropagation();
-    if (watch.busy[it.id] != null) return;
+    if (watch.busy[it.id] != null){ stopWatchSend(it.id); return; }
     if (watch.on.has(it.id)){
       if (!watch.arm[it.id]){ watch.arm[it.id] = setTimeout(() => { delete watch.arm[it.id]; refreshWatchButtons(it.id); }, 3000); refreshWatchButtons(it.id); return; }
       clearTimeout(watch.arm[it.id]); delete watch.arm[it.id]; removeFromWatch(it); return;
@@ -98,11 +109,32 @@ function ogWatchBtn(it){
   };
   paintWatch(b, it.id); return b;
 }
+// Stops sending an episode (the ✕, or no progress for 3 minutes): the watch stops downloading and throws away what
+// it has, and a Bluetooth send from the phone ends. A phone download already under way can't be stopped; it finishes
+// as an ordinary download on the phone, but isn't sent on.
+function stopWatchSend(id, stalled){
+  if (watch.busy[id] == null) return;
+  watch.stopped[id] = Date.now();
+  delete watch.busy[id]; delete watch.lastPct[id]; delete watch.lastMove[id];
+  try{ if (window.YFNative.cancelWatch) window.YFNative.cancelWatch(id); }catch(e){ logError(e); }
+  if (stalled){ watch.failed[id] = 1; logError("Send to watch stopped: no progress for 3 minutes"); }
+  refreshWatchButtons(id);
+  toast(stalled ? "SENDING STOPPED · NO PROGRESS FOR 3 MIN" : "STOPPED SENDING TO WATCH");
+}
+const stoppedLately = id => watch.stopped[id] && Date.now() - watch.stopped[id] < 10 * 60 * 1000;
+if (watch.link) setInterval(() => {
+  for (const id of Object.keys(watch.busy)){
+    const pct = watch.busy[id] === -1 ? "d" + (dl.busy[id] | 0) : watch.busy[id];
+    if (watch.lastPct[id] !== pct){ watch.lastPct[id] = pct; watch.lastMove[id] = Date.now(); continue; }
+    if (Date.now() - (watch.lastMove[id] || Date.now()) > WATCH_STALL_MS) stopWatchSend(id, true);
+  }
+}, 15000);
 // The watch downloads the episode itself from the podcast, over its own Wi-Fi when it can (sending the file from
 // the phone goes over Bluetooth: ~40% of an episode in 5 min in testing). Only if the watch can't download it
 // does the phone send the file (sendFileToWatch), downloading it here first if needed.
 function sendToWatch(it){
   if (!watch.link || watch.busy[it.id] != null) return;
+  delete watch.stopped[it.id];
   if (!window.YFNative.watchFetch || !it.audioUrl) return sendFileToWatch(it);
   delete watch.failed[it.id]; delete watch.viaPhone[it.id];
   const f = feedById(it.feedId);
@@ -124,6 +156,7 @@ async function sendFileToWatch(it){
     // Downloaded on the phone first (Wi-Fi-only rule still applies), then sent
     watch.busy[it.id] = -1; refreshWatchButtons(it.id);
     await downloadEpisode(it);
+    if (watch.stopped[it.id]) return;   // stopped while the phone was downloading: keep the download, don't send
     if (!isDownloaded(it.id)){ delete watch.busy[it.id]; refreshWatchButtons(it.id); return; }
   }
   const f = feedById(it.feedId), d = dl.list[it.id];
@@ -164,6 +197,8 @@ function handleWatch(ev){
       toast("THE WATCH APP CLOSED UNEXPECTEDLY · DETAILS IN SOURCE HEALTH");
     } else if (ev.type === "places"){
       takeWatchPlaces(ev.places);
+    } else if ((ev.type === "progress" || ev.type === "failed" || ev.type === "sent") && stoppedLately(id)){
+      // a stopped send: ignore what was still on its way
     } else if (ev.type === "progress"){
       watch.busy[id] = Math.max(0, Math.min(100, ev.pct | 0)); refreshWatchButtons(id);
     } else if (ev.type === "sent"){

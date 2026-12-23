@@ -161,6 +161,14 @@ object Store {
         prefs(ctx).getString("meta_$key", null)?.let { runCatching { JSONObject(it) }.getOrNull() }
 
     // Downloads in progress, shown in the watch's list as DOWNLOADING n%
+    /** Forgets an episode that was still arriving (stopped from the phone): its details, progress and partial files. */
+    @Synchronized fun cancel(ctx: Context, key: String, id: String) {
+        if (list(ctx).any { it.id == id }) return   // already finished: it stays (the phone hears "/yf/saved")
+        prefs(ctx).edit().remove("meta_$key").remove("pct_$id").remove("done_$key").apply()
+        val f = fileFor(ctx, key)
+        File(f.path + ".part").delete(); f.delete()
+    }
+
     fun setProgress(ctx: Context, id: String, pct: Int) { prefs(ctx).edit().putInt("pct_$id", pct).apply() }
     fun clearProgress(ctx: Context, id: String) { prefs(ctx).edit().remove("pct_$id").apply() }
     fun downloading(ctx: Context): List<Pair<String, Int>> {

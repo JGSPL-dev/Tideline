@@ -33,6 +33,13 @@ class LinkService : WearableListenerService() {
                     Store.finish(this, meta.getString("key"))?.let { reply(e.sourceNodeId, "/yf/saved", it) }
                 }
             }
+            "/yf/cancel" -> {
+                // The phone's ✕: stop downloading this episode and throw away what's arrived
+                val o = JSONObject(body)
+                val key = o.getString("key"); val id = o.getString("id")
+                androidx.work.WorkManager.getInstance(this).cancelUniqueWork("fetch-$key")
+                Store.cancel(this, key, id)
+            }
             "/yf/remove" -> {
                 Store.remove(this, body)
                 reply(e.sourceNodeId, "/yf/removed", body)
@@ -87,7 +94,9 @@ class LinkService : WearableListenerService() {
         if (!channel.path.startsWith("/yf/episode/")) return
         val key = channel.path.removePrefix("/yf/episode/")
         val f = Store.fileFor(this, key)
-        if (closeReason == ChannelClient.ChannelCallback.CLOSE_REASON_NORMAL && f.length() > 0) {
+        // Whole files only: a send stopped part-way (the phone's ✕, or a dropped connection) can also close "normally"
+        val want = Store.metaBytes(this, key)
+        if (closeReason == ChannelClient.ChannelCallback.CLOSE_REASON_NORMAL && f.length() > 0 && (want <= 0 || f.length() >= want)) {
             Store.fileDone(this, key)
             Store.finish(this, key)?.let { reply(channel.nodeId, "/yf/saved", it) }
         } else {

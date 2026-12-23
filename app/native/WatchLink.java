@@ -43,6 +43,8 @@ public class WatchLink implements MessageClient.OnMessageReceivedListener {
     private final Context ctx;
     private final Page page;
     private final ExecutorService bg = Executors.newSingleThreadExecutor();
+    // Sends stopped with the ✕ (checked by the copy loop in send(); a stop must not wait behind the send it stops)
+    private final java.util.Set<String> stopped = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
     WatchLink(Context ctx, Page page) {
         this.ctx = ctx.getApplicationContext();
@@ -110,6 +112,7 @@ public class WatchLink implements MessageClient.OnMessageReceivedListener {
             try {
                 JSONObject meta = new JSONObject(json);
                 id = meta.getString("id");
+                stopped.remove(id);
                 File f = new File(ctx.getFilesDir(), meta.getString("path"));
                 if (!f.isFile()) { emit("failed", id, "the download is missing"); return; }
                 Node n = watch();
@@ -126,6 +129,7 @@ public class WatchLink implements MessageClient.OnMessageReceivedListener {
                      OutputStream out = Tasks.await(cc.getOutputStream(ch), 20, TimeUnit.SECONDS)) {
                     int r;
                     while ((r = in.read(buf)) > 0) {
+                        if (stopped.contains(id)) { Tasks.await(cc.close(ch), 10, TimeUnit.SECONDS); return; }
                         out.write(buf, 0, r);
                         sent += r;
                         int pct = (int) (sent * 100 / total);
@@ -139,9 +143,25 @@ public class WatchLink implements MessageClient.OnMessageReceivedListener {
                 emit("sent", id, null);
             } catch (Throwable e) {
                 Log.w(TAG, "send", e);
-                emit("failed", id, e.getMessage() != null ? e.getMessage() : "connection lost");
+                if (id == null || !stopped.remove(id)) emit("failed", id, e.getMessage() != null ? e.getMessage() : "connection lost");
             }
         });
+    }
+
+    /**
+     * Stops sending an episode (the ✕): ends a Bluetooth send in progress here, and tells the watch to stop
+     * downloading it and throw away what it has ("/yf/cancel" {id, key}). Runs on its own thread, not behind a send.
+     */
+    void cancel(String id) {
+        stopped.add(id);
+        new Thread(() -> {
+            try {
+                Node n = watch();
+                if (n == null) return;
+                JSONObject o = new JSONObject().put("id", id).put("key", key(id));
+                Tasks.await(Wearable.getMessageClient(ctx).sendMessage(n.getId(), "/yf/cancel", o.toString().getBytes(StandardCharsets.UTF_8)), 10, TimeUnit.SECONDS);
+            } catch (Throwable e) { Log.w(TAG, "cancel", e); }
+        }, "yf-watch-cancel").start();
     }
 
     /**

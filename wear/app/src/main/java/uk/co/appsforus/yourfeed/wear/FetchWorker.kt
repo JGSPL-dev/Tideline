@@ -44,6 +44,7 @@ class FetchWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx,
             val req = OneTimeWorkRequestBuilder<FetchWorker>()
                 .setInputData(workDataOf("key" to key))
                 .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+                .setBackoffCriteria(androidx.work.BackoffPolicy.LINEAR, 15, java.util.concurrent.TimeUnit.SECONDS)
                 .build()
             WorkManager.getInstance(ctx).enqueueUniqueWork("fetch-$key", ExistingWorkPolicy.KEEP, req)
         }
@@ -79,7 +80,10 @@ class FetchWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx,
             Store.finish(ctx, key)?.let { tellPhone(ctx, "/yf/saved", it) }
             Result.success()
         } catch (e: Exception) {
-            if (runAttemptCount < 4 && e !is NoRoom) return@withContext Result.retry()
+            // Stopped from the phone (the work was cancelled): nothing to report, the phone already knows
+            if (e is kotlinx.coroutines.CancellationException || isStopped) throw e
+            // Two more tries (each carries on where the last stopped), then the phone is told and stops waiting
+            if (runAttemptCount < 2 && e !is NoRoom) return@withContext Result.retry()
             Store.clearProgress(ctx, id)
             File(f.path + ".part").delete()
             tellPhone(ctx, "/yf/failed", JSONObject().put("id", id)

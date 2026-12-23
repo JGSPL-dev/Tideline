@@ -67,3 +67,20 @@ def test_watch_crash_is_logged(app):
     p.evaluate("yfWatch({type:'crash', text:'IllegalArgumentException: Navigation destination', at:5000})")
     log = p.evaluate("JSON.parse(localStorage.getItem('yf.errlog'))")
     assert any("App crashed on the watch" in e["m"] and "Navigation destination" in e["m"] for e in log)
+
+def test_stop_sending_to_watch(app):
+    a = app(init=INIT.replace("watchSync(j)", "cancelWatch(id){window.__cancel=(window.__cancel||[]).concat(id)},watchSync(j)"))
+    p = a.page
+    p.wait_for_function("!!window.yfWatch")
+    p.wait_for_selector("[data-watch-tag]", state="attached", timeout=8000)
+    eid = p.get_attribute("[data-watch-tag]", "data-watch-tag")
+    bar = f'[data-watch-tag="{eid}"]'
+    p.evaluate(f"yfWatch({{type:'progress', id:{eid!r}, pct:44}})")
+    p.locator(bar).scroll_into_view_if_needed()
+    p.click(f"{bar} .og-wstop")
+    assert p.evaluate("window.__cancel") == [eid]
+    assert p.is_hidden(bar)
+    # Late news from the stopped send is ignored
+    p.evaluate(f"yfWatch({{type:'progress', id:{eid!r}, pct:50}})")
+    assert p.is_hidden(bar)
+    assert p.locator(".og-sheet").count() == 0     # the ✕ didn't open the long-press menu or the post
