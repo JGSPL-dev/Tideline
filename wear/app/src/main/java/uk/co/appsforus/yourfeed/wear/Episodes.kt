@@ -123,6 +123,12 @@ object Settings {
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("settings", Context.MODE_PRIVATE)
     fun autoRemove(ctx: Context): Boolean = prefs(ctx).getBoolean("autoRemove", true)
     fun setAutoRemove(ctx: Context, on: Boolean) { prefs(ctx).edit().putBoolean("autoRemove", on).apply() }
+
+    /** Sound: false = headphones (the usual choice), true = the watch speaker even when headphones are connected. */
+    fun useSpeaker(ctx: Context): Boolean = prefs(ctx).getBoolean("useSpeaker", false)
+    fun setUseSpeaker(ctx: Context, on: Boolean) { prefs(ctx).edit().putBoolean("useSpeaker", on).apply() }
+    fun prefs(ctx: Context, listener: android.content.SharedPreferences.OnSharedPreferenceChangeListener) =
+        prefs(ctx).also { it.registerOnSharedPreferenceChangeListener(listener) }
 }
 
 /**

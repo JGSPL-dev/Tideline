@@ -129,12 +129,13 @@ private fun App(cameBack: Boolean, handled: () -> Unit) {
     SwipeDismissableNavHost(navController = nav, startDestination = "list") {
         composable("list") {
             EpisodeList(open = { e ->
-                if (hasHeadphones(ctx) || Ctl.c?.currentMediaItem?.mediaId == e.id) { start(ctx, Ctl.c, e); nav.navigate("player") }
+                if (hasHeadphones(ctx) || Settings.useSpeaker(ctx) || Ctl.c?.currentMediaItem?.mediaId == e.id) { start(ctx, Ctl.c, e); nav.navigate("player") }
                 else nav.navigate("headphones/${android.net.Uri.encode(e.id)}")
-            }, askRemove = { e -> nav.navigate("remove/${android.net.Uri.encode(e.id)}") })
+            }, askRemove = { e -> nav.navigate("remove/${android.net.Uri.encode(e.id)}") }, openSound = { nav.navigate("sound") })
         }
         composable("player") { PlayerScreen { nav.navigate("volume") } }
         composable("volume") { VolumeScreen() }
+        composable("sound") { SoundScreen() }
         composable("remove/{id}") { entry ->
             val id = entry.arguments?.getString("id") ?: ""
             RemoveScreen(Episodes.byId(ctx, id)?.title ?: "") {
@@ -147,7 +148,10 @@ private fun App(cameBack: Boolean, handled: () -> Unit) {
         composable("headphones/{id}") { entry ->
             val e = Episodes.byId(ctx, entry.arguments?.getString("id"))
             HeadphonesScreen(
-                onReady = { if (e != null) start(ctx, Ctl.c, e); nav.popBackStack(); nav.navigate("player") },
+                onReady = { speaker ->
+                    Settings.setUseSpeaker(ctx, speaker)
+                    if (e != null) start(ctx, Ctl.c, e); nav.popBackStack(); nav.navigate("player")
+                },
             )
         }
     }

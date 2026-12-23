@@ -82,6 +82,19 @@ class PlaybackService : MediaSessionService() {
         }
     }
 
+    private var exo: ExoPlayer? = null
+
+    /** Sends the sound where Settings says: the watch speaker, or (null) wherever Android routes it, i.e. headphones. */
+    private fun applySound() {
+        val p = exo ?: return
+        runCatching { p.setPreferredAudioDevice(if (Settings.useSpeaker(this)) watchSpeaker(this) else null) }
+    }
+
+    // Held here: Android keeps only a weak reference to preference listeners
+    private val soundChanged = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == "useSpeaker") ticker.post { applySound() }
+    }
+
     override fun onCreate() {
         super.onCreate()
         CrashLog.install(this)
@@ -121,6 +134,9 @@ class PlaybackService : MediaSessionService() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         session = MediaSession.Builder(this, player).setSessionActivity(open).build()
+        exo = player
+        applySound()
+        Settings.prefs(this, soundChanged)
         ticker.postDelayed(saveEvery, 10_000)
         current = this
     }
@@ -134,6 +150,8 @@ class PlaybackService : MediaSessionService() {
 
     override fun onDestroy() {
         current = null
+        getSharedPreferences("settings", MODE_PRIVATE).unregisterOnSharedPreferenceChangeListener(soundChanged)
+        exo = null
         ticker.removeCallbacks(saveEvery)
         session?.run {
             Places.save(this@PlaybackService, player)

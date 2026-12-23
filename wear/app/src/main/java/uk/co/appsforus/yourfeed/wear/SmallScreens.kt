@@ -35,11 +35,11 @@ import kotlinx.coroutines.delay
 
 // The smaller screens: connect headphones, volume, and remove an episode from the watch.
 @Composable
-internal fun HeadphonesScreen(onReady: () -> Unit) {
+internal fun HeadphonesScreen(onReady: (speaker: Boolean) -> Unit) {
     val ctx = LocalContext.current
     // Carry on by itself once headphones connect (the Bluetooth screen closes itself when one does)
     LaunchedEffect(Unit) {
-        while (true) { if (hasHeadphones(ctx)) { onReady(); break }; delay(1000) }
+        while (true) { if (hasHeadphones(ctx)) { onReady(false); break }; delay(1000) }
     }
     val state = rememberScalingLazyListState()
     ScalingLazyColumn(
@@ -51,7 +51,48 @@ internal fun HeadphonesScreen(onReady: () -> Unit) {
         item { Head("Headphones", Yellow, 22.sp, 1) }
         item { Label("Connect Bluetooth headphones to listen.", White, 11.sp, bold = false, align = TextAlign.Center, lines = 3, modifier = Modifier.padding(horizontal = 10.dp)) }
         item { WordBlock("Connect", { openBluetooth(ctx) }, Modifier.fillMaxWidth()) }
-        item { WordBlock("Use watch speaker", onReady, Modifier.fillMaxWidth(), Black, White, White) }
+        item { WordBlock("Use watch speaker", { onReady(true) }, Modifier.fillMaxWidth(), Black, White, White) }
+    }
+}
+
+/**
+ * SOUND (from the episode list): headphones or the watch speaker. The choice is kept (Settings.useSpeaker) and the
+ * player follows it at once, so the speaker can be used even while headphones are connected, and back again.
+ */
+@Composable
+internal fun SoundScreen() {
+    val ctx = LocalContext.current
+    val version = rememberStoreVersion()   // redraws when the choice changes, and every 2 s for headphones coming and going
+    val speaker = remember(version) { Settings.useSpeaker(ctx) }
+    val name = remember(version) { headphonesName(ctx) }
+    val hasSpeaker = remember { watchSpeaker(ctx) != null }
+    val state = rememberScalingLazyListState()
+    ScalingLazyColumn(
+        modifier = Modifier.fillMaxSize().background(Black),
+        state = state,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        item { Head("Sound", Yellow, 22.sp, 1) }
+        item {
+            Label(
+                when { speaker -> "PLAYING ON THE WATCH SPEAKER"; name != null -> "PLAYING ON ${name.uppercase()}"; else -> "NO HEADPHONES CONNECTED" },
+                White, 10.sp, align = TextAlign.Center, lines = 2, modifier = Modifier.padding(horizontal = 12.dp),
+            )
+        }
+        // The chosen one is filled yellow, the other outlined
+        item {
+            WordBlock("Headphones", {
+                Settings.setUseSpeaker(ctx, false)
+                if (!hasHeadphones(ctx)) openBluetooth(ctx)
+            }, Modifier.fillMaxWidth(), if (!speaker) Yellow else Black, if (!speaker) Black else White, if (!speaker) null else White)
+        }
+        if (hasSpeaker) item {
+            WordBlock("Watch speaker", { Settings.setUseSpeaker(ctx, true) },
+                Modifier.fillMaxWidth(), if (speaker) Yellow else Black, if (speaker) Black else White, if (speaker) null else White)
+        }
+        item { WordBlock("Connect headphones", { openBluetooth(ctx) }, Modifier.fillMaxWidth(), Black, White, DarkGrey) }
+        item { Label("Swipe right to go back", Grey, 10.sp, bold = false) }
     }
 }
 

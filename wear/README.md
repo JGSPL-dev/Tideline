@@ -19,9 +19,9 @@ The project opens in Android Studio as it is (`wear/`). On GitHub, run Actions â
 |---|---|
 | `MainActivity.kt` | Starts the app, connects to the player, moves between screens (swipe right goes back) and reopens the player if an episode is loaded |
 | `Theme.kt` | The YourFeed look: colours, Anton and Space Mono fonts (`res/font`), square blocks for buttons, the wordmark |
-| `EpisodeListScreen.kt` | The first screen: episodes on the watch (tap to play, hold to remove) and downloads in progress |
+| `EpisodeListScreen.kt` | The first screen: SOUND (where the sound goes), episodes on the watch (tap to play, hold to remove) and downloads in progress |
 | `PlayerScreen.kt` | The player: progress ring, âˆ’15 / play / +30, time, speed, VOL |
-| `SmallScreens.kt` | Connect headphones, volume, remove an episode |
+| `SmallScreens.kt` | Connect headphones, Sound (headphones or the watch speaker, kept in `Settings.useSpeaker` and applied by the player with `setPreferredAudioDevice`), volume, remove an episode |
 | `PlaybackService.kt` | Plays in the background (Media3 session): speech audio focus, pauses when headphones disconnect, saves your place, marks an episode played near its end and removes it if the phone's setting says so |
 | `Episodes.kt` | What's stored: `Episodes` (the list), `Places` (your place, when it last moved, played, the file's real length), `Store` (episode files and download progress), `Settings` (choices sent from the phone) |
 | `LinkService.kt` | Messages from the phone (see below), receiving a file over Bluetooth, and `tellPhone` for messages the other way |

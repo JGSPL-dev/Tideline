@@ -8,8 +8,18 @@ import android.os.Build
 import android.provider.Settings
 
 /** Wear OS expects headphones for media. Is a Bluetooth (or wired) headset connected? */
-fun hasHeadphones(ctx: Context): Boolean {
-    val am = ctx.getSystemService(AudioManager::class.java) ?: return false
+fun hasHeadphones(ctx: Context): Boolean = headphones(ctx) != null
+
+/** The connected headphones' name (as the watch shows it), or null when there are none. */
+fun headphonesName(ctx: Context): String? = headphones(ctx)?.productName?.toString()?.takeIf { it.isNotBlank() }
+
+/** The watch's own speaker, if it has one. */
+fun watchSpeaker(ctx: Context): AudioDeviceInfo? =
+    ctx.getSystemService(AudioManager::class.java)?.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+        ?.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
+
+private fun headphones(ctx: Context): AudioDeviceInfo? {
+    val am = ctx.getSystemService(AudioManager::class.java) ?: return null
     val kinds = mutableSetOf(
         AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
         AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
@@ -20,7 +30,7 @@ fun hasHeadphones(ctx: Context): Boolean {
         kinds += AudioDeviceInfo.TYPE_BLE_HEADSET
         kinds += AudioDeviceInfo.TYPE_BLE_SPEAKER
     }
-    return am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any { it.type in kinds }
+    return am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).firstOrNull { it.type in kinds }
 }
 
 /** The watch's Bluetooth screen, showing only devices to connect and closing itself once one connects. */

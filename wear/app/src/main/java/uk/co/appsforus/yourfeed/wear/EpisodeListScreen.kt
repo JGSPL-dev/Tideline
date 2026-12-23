@@ -32,7 +32,7 @@ import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
 // The first screen: episodes on the watch (tap to play, hold to remove) and any still downloading.
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun EpisodeList(open: (Episode) -> Unit, askRemove: (Episode) -> Unit) {
+internal fun EpisodeList(open: (Episode) -> Unit, askRemove: (Episode) -> Unit, openSound: () -> Unit) {
     val ctx = LocalContext.current
     val now = rememberNow()
     // Read again whenever the store changes, so downloads and episodes arriving from the phone show by themselves
@@ -47,6 +47,15 @@ internal fun EpisodeList(open: (Episode) -> Unit, askRemove: (Episode) -> Unit) 
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         item { Box(Modifier.padding(bottom = 4.dp)) { Wordmark() } }
+        // Where the sound goes; tap to change it (re-read with the list every 2 s, so headphones coming and going show)
+        item {
+            val word = remember(version) {
+                when { Settings.useSpeaker(ctx) -> "WATCH SPEAKER"; hasHeadphones(ctx) -> "HEADPHONES"; else -> "NO HEADPHONES" }
+            }
+            Block(openSound, Modifier.height(30.dp).padding(horizontal = 18.dp).fillMaxWidth(), Black, White, White) {
+                Label("SOUND · $word", White, 10.sp)
+            }
+        }
         items(list.size) { i ->
             val e = list[i]
             val pos = if (now.id == e.id) now.pos else Places.position(ctx, e.id)
