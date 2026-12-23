@@ -1,0 +1,269 @@
+<!doctype html>
+<!-- Built from src/ by tools/build.mjs. Edit the files in src/, not this file (see src/README.md). -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="YourFeed">
+<meta name="theme-color" content="#000000">
+<link rel="icon" type="image/svg+xml" href="icon.svg">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>YourFeed</title>
+<!-- Reader view is switched off (READER_ENABLED in the script). It needs an article-extraction library, served from this site, before it can be turned back on. -->
+<style>
+@@include css
+</style>
+</head>
+<body>
+<div class="app solo">
+  <section class="feedcol">
+    <div class="top">
+      <div class="toprow">
+        <button class="btn icon" id="manage" aria-label="Settings" aria-controls="dlg" aria-expanded="false" title="Settings"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+        <h1 class="brand" aria-label="YourFeed"><svg class="logo" width="28" height="28" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="15" fill="var(--brand-fill)"/><path d="M15 19h20" fill="none" stroke="#fff" stroke-width="5.5" stroke-linecap="round"/><path d="M15 30h12" fill="none" stroke="#fff" stroke-width="5.5" stroke-linecap="round" opacity=".75"/><path d="M20 41l9.5 9.5L50 24" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="brandtext"><span class="wordmark">Your<span class="rss">Feed</span></span><span class="byline">by Apps For Us</span></span></h1>
+        <div class="topacts">
+          <button class="btn icon" id="savedBtn" aria-label="Saved posts" aria-pressed="false" title="Saved"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-6-4.5L6 21z"/></svg><span class="bcount" id="savedCount" hidden></span></button>
+          <button class="btn icon" id="nowBtn" aria-label="Listen: open the player or your audio" title="Listen"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"/></svg></button>
+        </div>
+      </div>
+      <div class="chips" id="chips" role="toolbar" aria-label="Story types"></div>
+      <div class="statusrow">
+        <button type="button" class="btn icon refreshdot" id="refresh" aria-label="Refresh feeds" title="Refresh">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>
+          <span class="hdot" id="healthDot"></span>
+        </button>
+        <button type="button" class="infobtn" id="infoBtn" aria-expanded="false" aria-controls="statusPop" aria-label="How your sources are doing">i</button>
+        <span class="statusgap"></span>
+        <div class="statuspop" id="statusPop" role="status" hidden><div class="status" id="status" aria-live="polite"></div><button type="button" class="linkbtn" id="healthLink" hidden>Open Source health</button></div>
+        <button type="button" class="fpill" id="activeFilter" hidden></button>
+        <button type="button" class="btn filterbtn" id="filterBtn" aria-expanded="false"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg>Feeds<span class="fcount" id="filterCount" hidden></span></button>
+      </div>
+    </div>
+    <div class="list" id="list"><div class="empty"><h3>YourFeed isn't running</h3><p>This viewer is only showing a preview of the file. Open it in Safari, Chrome or another web browser so the app can load your feeds.</p></div></div>
+  </section>
+  <section class="pane" id="pane" aria-label="Reading pane"></section>
+</div>
+
+<dialog id="dlg" class="drawer" aria-label="Menu">
+  <div class="dlg">
+    <header>
+      <h2 class="brand" aria-label="YourFeed"><svg class="logo" width="24" height="24" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="15" fill="var(--brand-fill)"/><path d="M15 19h20" fill="none" stroke="#fff" stroke-width="5.5" stroke-linecap="round"/><path d="M15 30h12" fill="none" stroke="#fff" stroke-width="5.5" stroke-linecap="round" opacity=".75"/><path d="M20 41l9.5 9.5L50 24" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="wordmark">Your<span class="rss">Feed</span></span></h2>
+      <button class="btn icon" id="dlgClose" aria-label="Close menu">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </header>
+    <h2 class="og-mtitle" id="ogMenuTitle"></h2>
+    <div class="tabs seg" role="tablist" aria-label="Menu sections">
+      <button type="button" role="tab" id="tab-feeds" aria-controls="panelFeeds" aria-selected="true" aria-pressed="true">Your feeds</button>
+      <button type="button" role="tab" id="tab-settings" aria-controls="panelSettings" aria-selected="false" aria-pressed="false">Settings</button>
+    </div>
+    <div class="inner" id="panelFeeds" role="tabpanel" aria-labelledby="tab-feeds">
+      <label class="og-addlbl" for="addInput">Paste a link or search</label>
+      <form id="addForm" class="addrow" autocomplete="off">
+        <input id="addInput" type="search" enterkeyhint="search" placeholder="Paste a link or search" aria-label="Search for a feed or paste an address" autocapitalize="off" autocorrect="off">
+        <button class="btn primary" id="addBtn" type="submit">Add</button>
+      </form>
+      <div class="chips sfilters" id="searchFilters" role="toolbar" aria-label="Search in"></div>
+      <ul class="addhint">
+        <li><b>Paste a link</b> to a site, feed or channel.</li>
+        <li><b>Search</b> for sites, channels, podcasts and more.</li>
+        <li><b>Paid subscription?</b> Paste your private RSS link from Patreon, Supercast or Substack: it stays on this device.</li>
+      </ul>
+      <p class="msg" id="addMsg" aria-live="polite"></p>
+      <div class="addfolder" id="addFolder" hidden></div>
+      <div id="searchResults" class="sresults" hidden></div>
+      <div class="groups" id="flist"></div>
+    </div>
+    <div class="inner" id="panelSettings" role="tabpanel" aria-labelledby="tab-settings" hidden>
+      <details class="set-sec setfold" id="sf-look">
+        <summary><span class="sf-t"><h3 id="sh-look">Look</h3><span class="sf-sub">Layout, picture size, colour</span></span><span class="sf-chev"></span></summary>
+        <div class="set-body">
+        <div id="designRows" class="set-sec"></div>
+        </div>
+      </details>
+      <details class="set-sec setfold" id="sf-content">
+        <summary><span class="sf-t"><h3 id="sh-content">Content</h3><span class="sf-sub">Videos, links, podcasts and downloads</span></span><span class="sf-chev"></span></summary>
+        <div class="set-body">
+        <h4 class="set-sub">Videos and links</h4>
+      <label class="check" for="videoInApp">
+        <input type="checkbox" id="videoInApp">
+        <span><b>Play videos in YourFeed</b><br><span class="hint">Videos play under the story instead of opening YouTube. Tap full screen to watch it big.</span></span>
+      </label>
+      <label class="check" for="showTrending">
+        <input type="checkbox" id="showTrending">
+        <span><b>Trending in your feeds</b><br><span class="hint">Show the subjects several of your sources are talking about, above Everything. Worked out on this device.</span></span>
+      </label>
+      <label class="check" for="hideShorts">
+        <input type="checkbox" id="hideShorts">
+        <span><b>Hide YouTube Shorts</b><br><span class="hint">Leave out Shorts everywhere.</span></span>
+      </label>
+      <label class="check" for="keepBrowser">
+        <input type="checkbox" id="keepBrowser">
+        <span><b>Keep links in the browser</b><br><span class="hint" id="keepBrowserHint">Stops apps like YouTube opening when you tap a story. Works on Android phones.</span></span>
+      </label>
+        <h4 class="set-sub">Podcasts</h4>
+      <div id="audioPrefs"></div>
+      <label class="check" for="podQueue">
+        <input type="checkbox" id="podQueue">
+        <span><b>Play saved episodes one after another</b><br><span class="hint">When an episode you saved finishes, the next one in Saved → Audio starts, in the order you saved them.</span></span>
+      </label>
+      <div id="dlSettings" hidden>
+        <p class="hint"><b>Downloads</b> let you listen with no signal. Tap Download under any episode; downloaded episodes are kept in Saved.</p>
+        <div class="iorow" id="dlSummary"><span id="dlCount"></span><button class="btn" type="button" id="dlClear">Delete all downloads</button></div>
+        <label class="check" for="dlWifi"><input type="checkbox" id="dlWifi"><span><b>Download on Wi-Fi only</b></span></label>
+        <label class="check" for="dlAutoDelete"><input type="checkbox" id="dlAutoDelete"><span><b>Delete downloads once played</b><br><span class="hint">Frees up space when you finish an episode.</span></span></label>
+      </div>
+      <div id="watchSettings" hidden>
+        <h4 class="set-sub">Watch</h4>
+        <p class="hint" id="watchState"></p>
+        <label class="check" for="watchAutoRemove"><input type="checkbox" id="watchAutoRemove"><span><b>Remove episodes from the watch once played</b><br><span class="hint">Frees up space on the watch when you finish an episode there or on the phone.</span></span></label>
+        <div class="iorow"><span id="watchCount"></span><button class="btn" type="button" id="watchClear">Remove all from the watch</button></div>
+        <p class="hint">Open an episode and tap SEND TO WATCH. The watch downloads it over Wi-Fi and plays it through Bluetooth headphones. Your place is kept in step: whichever played last wins.</p>
+      </div>
+        </div>
+      </details>
+      <details class="set-sec setfold" id="sf-sources">
+        <summary><span class="sf-t"><h3 id="sh-sources">Sources</h3><span class="sf-sub">Source health, import and export</span></span><span class="sf-chev"></span></summary>
+        <div class="set-body">
+        <h4 class="set-sub">Source health</h4>
+        <p class="hint">How every source is doing: what's failing and why. Share it to get help. It stays on your device unless you share it.</p>
+        <div class="iorow"><button class="btn" type="button" id="reportBtn">Open Source health</button></div>
+        <div id="attnBox" hidden></div>
+        <h4 class="set-sub">Import and export</h4>
+        <p class="hint">Move your feeds between devices, or add lots at once. Import works with OPML (the standard format other feed readers use), YouTube's subscriptions.csv from Google Takeout, or a text file with one address, @handle or "youtube: Channel name" per line.</p>
+        <div class="iorow">
+          <button class="btn" type="button" id="importBtn">Import sources</button>
+          <button class="btn" type="button" id="exportBtn">Export sources</button>
+          <input type="file" id="importFile" hidden>
+        </div>
+        <label class="check" for="shareSites">
+          <input type="checkbox" id="shareSites">
+          <span><b>Help improve search</b><br><span class="hint">When a website you paste works, share its address (like bbcgoodfood.com) so others can find it. Nothing else is sent, and never private feeds or social accounts. Sites are checked by YourFeed before anyone sees them. You're asked the first time.</span></span>
+        </label>
+        <label class="check" for="exportPrivate" id="exportPrivateRow" hidden>
+          <input type="checkbox" id="exportPrivate">
+          <span><b>Include private feeds</b><br><span class="hint">Paid podcast links contain your personal access code. Only tick this for your own backup, never for a file you'll share.</span></span>
+        </label>
+        <p class="msg" id="ioMsg" aria-live="polite"></p>
+        <div class="fb-chips" id="ioMissing" hidden></div>
+        </div>
+      </details>
+      <details class="set-sec setfold" id="sf-svc">
+        <summary><span class="sf-t"><h3 id="sh-svc">Service</h3><span class="sf-sub">YourFeed service and connection check</span></span><span class="sf-chev"></span></summary>
+        <div class="set-body">
+      <div class="field">
+        <label class="lbl-strong" for="proxyInput">YourFeed service</label>
+        <p class="hint" id="serviceHint">The app reads feeds straight from your phone. The website also needs the YourFeed service, our own secure helper, because browsers block reading other sites. Leave this as it is unless you've been given a different address.</p>
+        <div class="addrow">
+          <input id="proxyInput" type="url" placeholder="https://service address" aria-label="YourFeed service address" autocapitalize="off" autocorrect="off" spellcheck="false">
+          <button class="btn" type="button" id="proxyTest">Test</button>
+        </div>
+        <p class="msg" id="proxyMsg" aria-live="polite"></p>
+      </div>
+      <div class="field">
+        <span class="lbl-strong">Connection check</span>
+        <p class="hint">Tests each service from this device, so you can see what's blocked.</p>
+        <div><button class="btn" type="button" id="connCheck">Run check</button></div>
+        <ul class="checks" id="connResults" hidden></ul>
+      </div>
+      <div class="field">
+        <span class="lbl-strong">Check search list</span>
+        <p class="hint">For testing: tries every site in YourFeed's search list from this device and lists the ones that don't work. Takes a few minutes.</p>
+        <div class="iorow"><button class="btn" type="button" id="dirCheck">Run check</button><button class="btn" type="button" id="smCheck">Find news sitemaps</button><button class="btn" type="button" id="dirCheckShare" hidden>Share results</button></div>
+        <p class="msg" id="dirCheckMsg" aria-live="polite"></p>
+        <ul class="checks" id="dirCheckOut" hidden></ul>
+      </div>
+      <div class="field">
+        <span class="lbl-strong">Community list approvals</span>
+        <p class="hint">Owner only. Websites that enough people have shared wait here until you approve them. The key is the service's ADMIN_KEY and stays on this device.</p>
+        <div class="iorow"><input type="password" id="adminKey" placeholder="Owner key" autocomplete="off" aria-label="Owner key"><button class="btn" type="button" id="adminLoad">Show waiting sites</button></div>
+        <p class="msg" id="adminMsg" aria-live="polite"></p>
+        <ul class="checks" id="adminOut" hidden></ul>
+      </div>
+        </div>
+      </details>
+      <details class="set-sec setfold" id="sf-faq">
+        <summary><span class="sf-t"><h3 id="sh-faq">FAQs</h3><span class="sf-sub">What works, what doesn't, and why</span></span><span class="sf-chev"></span></summary>
+        <div class="set-body" id="faqBody"></div>
+      </details>
+      <details class="set-sec setfold" id="sf-pol">
+        <summary><span class="sf-t"><h3 id="sh-pol">Policies</h3><span class="sf-sub">Privacy and terms</span></span><span class="sf-chev"></span></summary>
+        <div class="set-body">
+        <ul class="policies">
+          <li><b>No account, no tracking.</b> Your sources, saved posts and settings stay on this device.</li>
+          <li><b>Straight from the publisher.</b> Feeds are read directly, or through our own YourFeed service. No other companies see what you follow.</li>
+          <li><b>Private feeds stay private.</b> Paid subscription links never leave this device and are left out of reports, shares and exports.</li>
+          <li><b>Help improve search (optional, you're asked first).</b> If you agree, when a website you paste works, only its address is shared, so other people can find it. To count different people without knowing who they are, the service keeps a short one-way code made from your connection and the month, and deletes it once the site has enough people, or after 30 days. A site is listed for everyone only after several different people have added it and YourFeed has checked it. Change this in Settings → Sources.</li>
+          <li><b>Content belongs to its publishers.</b> YourFeed shows headlines and previews and links to the original.</li>
+          <li><b>YouTube.</b> Videos play in YouTube's own player and are covered by the <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener">YouTube Terms of Service</a> and <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Google Privacy Policy</a>.</li>
+        </ul>
+        </div>
+      </details>
+      <button type="button" class="og-setback" id="ogSetBack">BACK</button>
+      <section class="about" aria-label="About this version">
+        <p><b>YourFeed</b> by Apps For Us · <span id="appVersion"></span></p>
+      </section>
+    </div>
+    <button type="button" class="og-menuback" id="ogMenuBack">Back to the feed</button>
+  </div>
+</dialog>
+
+
+
+<button type="button" class="totop" id="toTop" aria-label="Back to the top" title="Back to the top" hidden><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
+<div id="mini" class="mini" hidden role="region" aria-label="Podcast player">
+  <div class="mini-prog"><span id="miniProg"></span></div>
+  <div class="mini-row">
+    <button type="button" class="mini-info" id="miniInfo" aria-label="Show episode description">
+      <span class="mini-art" id="miniArt"></span>
+      <span class="mini-text"><span class="mini-title" id="miniTitle"></span><span class="mini-sub"><span id="miniSrc"></span> · <span id="miniTime"></span></span></span>
+    </button>
+    <button type="button" class="pod-btn" id="miniBack" aria-label="Back 15 seconds"></button>
+    <button type="button" class="pod-btn main" id="miniPlay" aria-label="Play"></button>
+    <button type="button" class="pod-btn" id="miniFwd" aria-label="Forward 30 seconds"></button>
+    <button type="button" class="pod-btn speed" id="miniSpeed" aria-label="Playback speed">1×</button>
+    <button type="button" class="pod-btn" id="miniClose" aria-label="Stop and close player"></button>
+  </div>
+</div>
+
+<dialog id="articlePage" class="fullpage article-page" aria-label="Story">
+  <div class="dlg">
+    <header class="art-bar">
+      <button class="btn icon" id="artBack" aria-label="Back to your feed">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>
+      </button>
+      <div class="art-src" id="artSrc"></div>
+      <a class="btn" id="artOpen" target="_blank" rel="noopener noreferrer">Open website</a>
+    </header>
+    <div class="inner art-body" id="artBody"></div>
+  </div>
+</dialog>
+
+<dialog id="reportPage" class="fullpage" aria-labelledby="rpTitle">
+  <div class="dlg">
+    <header>
+      <button class="btn icon" id="rpBack" aria-label="Close the report">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>
+      </button>
+      <h2 id="rpTitle">Source health</h2>
+    </header>
+    <div class="inner" id="rpBody"></div>
+  </div>
+</dialog>
+
+<script>
+@@include boot.js
+</script>
+<script src="catalogue.js"></script>
+<script>
+(() => {
+"use strict";
+@@include js
+})();
+</script>
+</body>
+</html>

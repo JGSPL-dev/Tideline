@@ -1,0 +1,88 @@
+/* ===== Basic tone: the same layout in white, black and yellow, straight and calm ===== */
+:root[data-tone="basic"] .feedcol,:root[data-tone="basic"] .list,:root[data-tone="basic"] #list .empty,:root[data-tone="basic"] .og-vinfo,:root[data-tone="basic"] .og-filter,:root[data-tone="basic"] .ogf-foot,
+:root[data-tone="basic"] .article-page.og-ep,:root[data-tone="basic"] .article-page.og-ep .dlg,:root[data-tone="basic"] .article-page.og-ep .art-body,
+:root[data-tone="basic"] .article-page.og-rd,:root[data-tone="basic"] .article-page.og-rd .dlg,:root[data-tone="basic"] .article-page.og-rd .art-body,
+:root[data-tone="basic"] .tpage,:root[data-tone="basic"] .tp-video,:root[data-tone="basic"] .tp-col,:root[data-tone="basic"] .og-paneempty{background:#fff}
+/* every post white, a clean black line between posts */
+:root[data-tone="basic"] #list > .card.og,:root[data-tone="basic"] #list > .card.og:nth-of-type(n){background:#fff;color:#000;border-bottom:2px solid #000}
+:root[data-tone="basic"] #list > .card.og .og-tag{background:#000;color:#fff}
+:root[data-tone="basic"] #list > .card.og .og-b{color:#000;border-color:#000;background:#fff}
+:root[data-tone="basic"] #list > .card.og .og-b.main{background:var(--og-paper);color:#000;border-color:#000}
+:root[data-tone="basic"] #list > .card.og .og-b.on{background:#000;color:var(--og-paper);border-color:#000}
+:root[data-tone="basic"] #list > .card.og .og-acts .cact{color:#000;border-color:#000}
+/* straight pictures and logos, thinner frames */
+:root[data-tone="basic"] :is(.og-logo,.og-pic,.ogsh-pic,.oge-art,.og-top .og-b.main.big,.og-toast,.toast),:root[data-tone="basic"] .card.og:nth-of-type(n) :is(.og-logo,.og-pic,.ogsh-pic,.og-top .og-b.main.big){transform:none}
+:root[data-tone="basic"] .article-page.og-rd .reader .art-hero{transform:none}
+:root[data-tone="basic"] .og-logo{border-width:2px;border-color:#000}
+:root[data-tone="basic"] .og-pic,:root[data-tone="basic"] .ogsh-pic,:root[data-tone="basic"] .oge-art{border-width:2px;border-color:#000}
+:root[data-tone="basic"] .og-pic{margin-right:0}
+:root[data-tone="basic"] .og-top .og-b.main.big{background:var(--og-paper);color:#000;border:2px solid #000}
+/* done: white stays, text and pictures go grey */
+:root[data-tone="basic"] #list > .card.og.seen{color:#6b6b6b}
+:root[data-tone="basic"] #list > .card.og.seen .og-tag{background:#6b6b6b}
+/* Shorts grid: white tiles with black lines */
+:root[data-tone="basic"] #list.shortgrid > .card.og.ogshort:nth-of-type(n){background:#fff;color:#000;border-right:2px solid #000;border-bottom:2px solid #000}
+:root[data-tone="basic"] #list.shortgrid > .card.og.ogshort:nth-of-type(n) .og-tag{background:#000;color:#fff}
+:root[data-tone="basic"] #list.shortgrid > .card.og.ogshort:nth-of-type(n) .og-b{color:#000;border-color:#000}
+/* everything that was pink is yellow (set through --og-hot); text on it stays black */
+:root[data-tone="basic"] .og-strip{border-top-color:var(--og-paper)}
+:root[data-tone="basic"][data-look] .toast{background:var(--og-paper);color:#000;border:2px solid #000;transform:none}
+:root[data-tone="basic"] .og-new{background:var(--og-paper)}
+:root[data-tone="basic"] .ogf-chip[aria-pressed="true"]{background:var(--og-paper)}
+:root[data-tone="basic"] .og-vclose{background:var(--og-paper)}
+:root[data-tone="basic"] .ogs-b.close{color:#fff}
+/* website and wide screens: the feed is one centred column beside the rail */
+:root[data-look="offgrid"] .app,:root[data-look="offgrid"] .app.solo{display:block;height:auto;max-width:none;margin:0;padding-right:var(--og-rail);padding-left:0;box-sizing:border-box}
+:root[data-look="offgrid"][data-rail="left"] .app,:root[data-look="offgrid"][data-rail="left"] .app.solo{padding-right:0;padding-left:var(--og-rail)}
+:root[data-look="offgrid"] .feedcol,:root[data-look="offgrid"][data-rail="left"] .feedcol{margin:0 auto;max-width:720px}
+@media (min-width:760px){:root[data-look="offgrid"] .feedcol{border-left:3px solid #000;border-right:3px solid #000}}
+:root[data-look="offgrid"] #list:not(.shortgrid){display:block}
+:root[data-look="offgrid"] .empty.welcome .accent{color:#000;background:var(--og-hot);padding:0 .12em;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+:root[data-tone="basic"] .empty.welcome .accent{background:var(--og-paper)}
+:root[data-look="offgrid"] #list .empty.welcome h3{line-height:1.16;overflow:visible}
+/* first run: interest picker and tour */
+:root[data-look="offgrid"] dialog.onboard{background:var(--og-paper);color:#000;border:0;border-radius:0;font-family:var(--og-mono)}
+:root[data-tone="basic"] dialog.onboard{background:#fff}
+:root[data-look="offgrid"] dialog.onboard::backdrop{background:#000}
+:root[data-look="offgrid"] .ob-inner{max-width:640px;padding-top:calc(28px + env(safe-area-inset-top,0px))}
+:root[data-look="offgrid"] .ob-inner h2{font:400 clamp(44px,13vw,72px)/1 var(--og-disp);text-transform:uppercase;color:#000}
+:root[data-look="offgrid"] .ob-inner .hint{font:400 13px/1.5 var(--og-mono);color:#000}
+:root[data-look="offgrid"] .ob-chips{gap:8px}
+:root[data-look="offgrid"] .ob-chips .chip{min-height:44px;border:3px solid #000;border-radius:0;background:none;color:#000;font:700 13px var(--og-mono);text-transform:uppercase;padding:0 12px;box-shadow:none}
+:root[data-look="offgrid"] .ob-chips .chip[aria-pressed="true"]{background:#000;color:var(--og-paper)}
+:root[data-look="offgrid"] .ob-next{height:64px;border:3px solid #000;border-radius:0;background:#000;color:var(--og-paper);font:400 28px var(--og-disp);text-transform:uppercase;box-shadow:none}
+:root[data-look="offgrid"] .spot{border-radius:0;outline:4px solid var(--og-paper);box-shadow:0 0 0 9999px rgba(0,0,0,.72)}
+:root[data-look="offgrid"] .spot-tip{background:#000;color:#fff;border:3px solid var(--og-paper);border-radius:0;box-shadow:none;font-family:var(--og-mono)}
+:root[data-look="offgrid"] .spot-tip b{font:400 28px/1 var(--og-disp);text-transform:uppercase;color:var(--og-paper)}
+:root[data-look="offgrid"] .spot-tip p{color:#fff;font:400 13px/1.5 var(--og-mono)}
+:root[data-look="offgrid"] .spot-tip .hint{color:#C8C8C8;font:700 11px var(--og-mono);text-transform:uppercase}
+:root[data-look="offgrid"] .spot-tip .btn{border-radius:0;border:3px solid #fff;background:none;color:#fff;font:700 12px var(--og-mono);text-transform:uppercase;box-shadow:none}
+:root[data-look="offgrid"] .spot-tip .btn.primary{background:var(--og-paper);border-color:var(--og-paper);color:#000}
+/* topic page: "there's more in this box" and live posts */
+:root .tp-more.tp-down,:root .tp-more.tp-swipe,:root[data-look="offgrid"] .tp-more.tp-down,:root[data-look="offgrid"] .tp-more.tp-swipe{display:block;width:100%;margin:0;padding:10px 12px;border:0;background:#000;color:var(--og-paper,#FFE600);font:700 12px var(--og-mono,monospace);text-transform:uppercase;text-align:left;cursor:pointer}
+.tp-video.at-end .tp-swipe{opacity:.6}
+.tp-swipe{margin-top:12px!important}
+.tp-live{margin-top:12px}
+.tp-sub{margin:4px 0 6px;font:700 12px var(--og-mono,monospace);text-transform:uppercase}
+.tp-item.live{display:block;text-decoration:none;color:inherit}
+.tp-net{background:#000;color:#fff;padding:1px 6px;margin-right:6px;font:700 10px var(--og-mono,monospace);text-transform:uppercase}
+.tp-live,.tp-live .tp-scroll,.tp-live .tp-item{min-width:0;max-width:100%;box-sizing:border-box}
+.tp-post{overflow-wrap:anywhere;word-break:break-word;font:400 14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif!important;text-transform:none!important}
+/* "You can follow" box in the menu */
+:root[data-look="offgrid"] dialog.drawer .support-box{border:3px solid #fff;border-radius:0;background:#000;padding:14px}
+:root[data-look="offgrid"] .support-sec h4{font:400 22px var(--og-disp);text-transform:uppercase;color:var(--og-paper)}
+:root[data-look="offgrid"] .support-sec li{font:400 12px/1.45 var(--og-mono);color:#C8C8C8}
+:root[data-look="offgrid"] .support-sec li b{font:700 13px var(--og-mono);color:#fff;text-transform:uppercase}
+:root[data-look="offgrid"] .support-sec.yes li::before{color:var(--og-paper)}
+:root[data-look="offgrid"] .support-sec.no li::before{color:#FF5A4E}
+:root[data-look="offgrid"] .support-foot .hint{font:400 11px var(--og-mono)}
+:root[data-look="offgrid"] dialog.drawer .msg{font:700 12px/1.5 var(--og-mono)}
+/* toasts */
+:root[data-look="offgrid"] .toast{left:calc(14px + env(safe-area-inset-left,0px));top:calc(60px + env(safe-area-inset-top,0px));bottom:auto;transform:rotate(-3deg);background:var(--og-hot);color:#000;border:3px solid #000;border-radius:0;box-shadow:none;font:700 13px var(--og-mono);text-transform:uppercase;max-width:calc(100vw - var(--og-rail) - 40px)}
+:root[data-look="offgrid"][data-rail="left"] .toast{left:calc(var(--og-rail) + 14px)}
+/* empty states */
+:root[data-look="offgrid"] #list .empty{background:var(--og-paper);padding:28px 16px}
+:root[data-look="offgrid"] #list .empty h3{font:400 52px/1 var(--og-disp);text-transform:uppercase;margin:0 0 14px;color:#000}
+:root[data-look="offgrid"] #list .empty p{font:400 14px/1.5 var(--og-mono);color:#000}
+:root[data-look="offgrid"] #list .empty .btn{height:52px;border-radius:0;border:3px solid #000;background:#000;color:#fff;font:700 13px var(--og-mono);text-transform:uppercase;box-shadow:none;padding:0 18px}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;scroll-behavior:auto!important}}

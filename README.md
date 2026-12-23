@@ -4,7 +4,7 @@
 
 Websites, YouTube channels, podcasts, Google News topics, Bluesky and Mastodon, side by side in one simple feed. No account and no tracking: your list of sources stays on your device.
 
-- `index.html`: the app (the website and the Android app share it); `catalogue.js`: the search catalogue.
+- `src/`: the app's source (see `src/README.md`), built into `index.html` by `node tools/build.mjs`. The website and the Android app share it. `catalogue.js`: the search catalogue.
 - `app/`: the Android app (Capacitor). `wear/`: the Wear OS watch app.
 - `service/`: the YourFeed service, a small locked-down Cloudflare Worker the website uses to read feeds.
 
