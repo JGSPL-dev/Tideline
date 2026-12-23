@@ -185,3 +185,28 @@ def test_long_press_menu_and_tap_to_close(app):
     assert p.locator(".og-sheet").count() == 0
     assert len(popups) == n_popups and p.url == url
     assert p.locator("#ogVideo, .og-video").count() == 0
+
+
+def test_long_press_survives_android_cancel(app):
+    """Android cancels the pointer when its own long press or a link drag starts; the hold must carry on."""
+    a = app()
+    p = a.page
+    p.set_viewport_size({"width": 390, "height": 844})
+    p.wait_for_selector("article.card.og", timeout=8000); p.wait_for_timeout(1500)
+    card = p.locator("article.card.og:visible").first
+    b = card.bounding_box(); x, y = b["x"] + b["width"] / 2, b["y"] + 40
+    opts = {"clientX": x, "clientY": y, "bubbles": True, "pointerType": "touch", "isPrimary": True}
+    card.dispatch_event("pointerdown", opts)
+    p.wait_for_timeout(450)
+    card.dispatch_event("pointercancel", opts)
+    p.wait_for_timeout(400)
+    assert p.locator(".og-sheet").count() == 1
+    p.evaluate("document.querySelectorAll('.og-sheet').forEach(n => n.remove())")
+    # Moving the finger (a scroll) stops it, even after the pointer was cancelled
+    card.dispatch_event("pointerdown", opts)
+    card.dispatch_event("pointercancel", opts)
+    p.evaluate("""([x, y]) => { const c = [...document.querySelectorAll('article.card.og')].find(n => n.offsetParent);
+      const t = new Touch({identifier: 1, target: c, clientX: x, clientY: y + 40});
+      c.dispatchEvent(new TouchEvent('touchmove', {touches: [t], bubbles: true})); }""", [x, y])
+    p.wait_for_timeout(800)
+    assert p.locator(".og-sheet").count() == 0

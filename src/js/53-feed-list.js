@@ -141,8 +141,14 @@ function ogCard(it){
   const LONG_PRESS_MS = 635;
   let lp = 0, sx = 0, sy = 0, fired = false;
   a.addEventListener("pointerdown", e => { fired = false; sx = e.clientX; sy = e.clientY; clearTimeout(lp); lp = setTimeout(() => { fired = true; ogSheet(it); }, LONG_PRESS_MS); });
-  a.addEventListener("pointermove", e => { if (Math.abs(e.clientX - sx) + Math.abs(e.clientY - sy) > 10) clearTimeout(lp); });
-  ["pointerup", "pointercancel", "pointerleave"].forEach(ev => a.addEventListener(ev, () => clearTimeout(lp)));
+  // Only moving or lifting the finger stops it. Android cancels the pointer when it starts its own long press, and when
+  // scrolling starts, so the hold is followed with touch events too (they keep coming while the page scrolls).
+  const moved = (x, y) => Math.abs(x - sx) + Math.abs(y - sy) > 10;
+  a.addEventListener("pointermove", e => { if (moved(e.clientX, e.clientY)) clearTimeout(lp); });
+  a.addEventListener("touchmove", e => { const t = e.touches[0]; if (t && moved(t.clientX, t.clientY)) clearTimeout(lp); }, {passive: true});
+  ["pointerup", "touchend", "mouseleave"].forEach(ev => a.addEventListener(ev, () => clearTimeout(lp)));
+  // No dragging of the post's links and pictures: Android would start a link drag (the floating link box) mid-hold
+  a.addEventListener("dragstart", e => e.preventDefault());
   a.addEventListener("click", e => { if (fired){ e.preventDefault(); e.stopPropagation(); fired = false; } }, true);
   a.addEventListener("contextmenu", e => e.preventDefault());
   return a;

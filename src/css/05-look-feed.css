@@ -121,6 +121,9 @@ button.og-src{display:block;width:100%;text-align:left;background:none;border:0;
 :root[data-rail="left"] .og-sheet{left:var(--og-rail);right:0}
 .og-sheetcover{position:fixed;top:0;bottom:0;left:0;right:var(--og-rail);z-index:-1}
 :root[data-rail="left"] .og-sheetcover{left:var(--og-rail);right:0}
+/* Holding a post opens the sheet: no link or picture dragging, no link preview, no text selection on the post */
+article.card.og{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+article.card.og :is(a,img){-webkit-user-drag:none;-webkit-touch-callout:none}
 .og-sheetb{height:56px;border:0;border-bottom:1px solid #5A5A5A;background:none;color:#fff;font:400 22px var(--og-disp);text-align:left;padding:0 16px;cursor:pointer;text-transform:uppercase}
 .og-sheetb:last-child{border-bottom:0;color:var(--og-hot)}
 /* video page: whole screen, rail included */
