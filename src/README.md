@@ -35,39 +35,103 @@ The code check (`node tools/lint.mjs`) checks the joined script and reports each
 | `08-basic-tone.css` | The Basic tone (white, black and yellow) and website-width layout, first run, toasts, empty states |
 
 ### Script (`js/`)
+Numbered by area; the number sets the order the parts run in. Each file starts with a line or two saying what it holds.
+
+**Core**
+
 | File | What it does |
 |---|---|
-| `01-setup.js` | App-wide basics: is this the app or the website, settings storage (`store`), error log, story database (`itemsDB`), the shared `state` and `view` |
-| `02-fetching.js` | Size-capped downloads (`readCapped`), repairing cut-off feeds, the service's address |
-| `03-private-feeds.js` | Spotting private (paid) links, the two network routes (`feedDirect`, `feedViaService`, `getJSON`) and the rules that keep private links off the service |
-| `04-saved-articles.js` | Saved article text, merging new stories into history (`mergeItems`), loading one feed (`loadOneFeed`, with the YouTube, Google News and Bing routes and their cooling-off) |
-| `05-parsing.js` | Reading RSS, Atom and news sitemaps into stories (`parseFeed`), tags, English-only filtering |
-| `06-helpers.js` | Small shared helpers: element builder `el`, ages, lengths, flags, saving stories |
-| `07-sources.js` | Source types and kinds (`typeOf`, `sourceType`), folders, hiding from the main feed |
-| `08-trending.js` | Trending topics worked out on the phone (`trendTopics`) and the topic page |
-| `09-status.js` | Picking a feed, the status line and health light, the top strip's heading |
-| `10-filter.js` | Changing what's shown (`setView`), managing own categories |
-| `11-feed-list.js` | Sharper story pictures, toasts, saving and sharing posts, the list of posts |
-| `12-look.js` | The YourFeed look: rail, strip, slabs (`ogCard`), FEEDS panel, menus, sheets, player strip, episode and video pages, logos |
-| `13-viewer.js` | Finding a story's card, videos playing inside the list |
-| `14-one-thing-playing.js` | One thing plays at a time (YouTube players, keep-awake), plus article fetching and cleaning (`basicSanitize`) |
-| `15-refresh.js` | Each feed's own schedule (`isDue`), the crash guard, checking every due feed (`refreshAll`) |
-| `16-feeds-menu.js` | Needs attention and quiet sources, what we support, FAQs, the feed list in the menu, folders |
-| `17-source-icons.js` | Source logos (`iconFor`, `srcIcon`), feed rows, the edit form, adding a feed (`addFeed`) |
-| `18-search.js` | The catalogue search (`searchDirectory`), publisher sections, catalogue fixes for old addresses |
-| `19-search-sources.js` | The search type buttons and what each searches |
-| `20-adult-filter.js` | Adult content filter for social sources, block list, social search, and the search screen itself |
-| `21-design-settings.js` | Look settings (tone, colours, side bar, text and image size) |
-| `22-keyboard.js` | J / K keys to move through stories, and keeping forms above the on-screen keyboard |
-| `23-podcast-player.js` | The podcast player (`pod`, `playEpisode`), places, played, phone media controls |
-| `24-downloads.js` | Downloading episodes for offline listening (app only) |
-| `25-watch.js` | Sending episodes to the watch and keeping places in step |
-| `26-reader.js` | Reading a story inside YourFeed, opening the episode page |
-| `27-setup-link.js` | The `#service=` set-up link |
-| `28-source-health.js` | Source health and its shareable report, podcast settings, community list approvals |
-| `29-import-export.js` | Finding YouTube channels by name, OPML import and export, saving files |
-| `30-onboarding.js` | Categories and auto-sorting (`categorise`), first run and the tour |
-| `31-back-button.js` | Android back button |
-| `32-start.js` | One-off data changes (`MIGRATIONS`) and starting the app |
+| `01-setup.js` | App-wide basics: app or website, build number, opening links outside, settings storage (store), the error log, the story database (itemsDB), the shared state and view, and the website's no-zoom rule. |
+| `02-network.js` | The two network routes: straight to the publisher (feedDirect, pageDirect) or through our own YourFeed service (feedViaService, getJSON, postService). Size-capped reading (readCapped) and repairing cut-off feeds and sitemaps. |
+| `03-private-links.js` | Spotting private (paid) feed links (isPrivateUrl, isPrivateFeed) and blanking them in reports (redactUrl). Private links are read only from the phone, never through the service without consent. |
+| `04-helpers.js` | Small shared helpers: element builder (el), ages and lengths, story flags, colours, ids, icons and toasts. |
 
-Some files still hold code that belongs elsewhere: for example the search screen is in `20-adult-filter.js`, adding a feed is in `17-source-icons.js` and loading a feed is in `04-saved-articles.js`. That's being sorted out in the next clean-up stage.
+**Feeds: reading, loading, checking**
+
+| File | What it does |
+|---|---|
+| `10-parse-feed.js` | Reading a feed into stories (parseFeed): RSS, Atom and news sitemaps, pictures, lengths, publisher tags, English-only Google News topics, the newest 80 entries. |
+| `11-youtube.js` | YouTube: finding channels by address or name, reading a channel's videos (through the service's API route first, then YouTube's feeds and pages), and pausing YouTube requests after refusals. |
+| `12-google-news.js` | Google News routes: refusals and cooling off (gnRefused, gnCooling), Bing News as the stand-in for topics and searches, turning news.google.com page links into feeds. |
+| `13-reddit.js` | Reddit (dropped since its feeds ended in November 2026): telling existing Reddit sources apart and stopping them. |
+| `14-load-feed.js` | Loading one feed (loadOneFeed): straight from the publisher first, then the service; YouTube, Google News and Bing routes; each route's answer is recorded for the edit screen. |
+| `15-story-store.js` | Saving and loading stories (IndexedDB, at most one write every 0.4 s, written at once when the app goes to the background). |
+| `16-merge-stories.js` | Merging newly read stories into history (mergeHistory): duplicates within a feed, a story's date never moving later, history limits. |
+| `17-discover.js` | Finding a site's feed (discoverFeed): announced feeds, RSS links in the menu, usual addresses, news sitemaps; turning what was pasted into an address (resolveInput); re-finding feeds that stopped working (healFeed). |
+| `18-sources.js` | What kind each source is (typeOf, sourceType, platformOf), folders, and hiding sources or categories from the main feed. |
+| `19-whats-shown.js` | Which stories are on screen: the filters (setView, baseItems, visibleItems), duplicates across feeds (dupeIds), find words, and seen tracking (markLooked). |
+
+**Feeds: sources, adding, logos**
+
+| File | What it does |
+|---|---|
+| `20-refresh.js` | Checking feeds: each feed's own schedule (isDue, nextCheck), the crash guard (crashCheck), troubled sources (isTroubled, plainTrouble) and checking everything that's due (refreshAll). |
+| `21-categories.js` | The fixed categories (INTERESTS) and sorting new sources into one (categorise). |
+| `22-add-feed.js` | Adding a feed (addFeed): tidying names, private-feed consent on the website, empty Google topics, sharing a pasted site's domain with the community list. |
+| `23-logos.js` | Source logos: the feed's own artwork, a channel's picture, the sharpest site icon (sharpenLogos), chosen pictures, and letters when nothing loads. |
+| `24-pictures.js` | Story pictures: asking for bigger versions (IMAGE_RULES) and remembering each picture's shape. |
+
+**Search**
+
+| File | What it does |
+|---|---|
+| `30-search-catalogue.js` | Our own catalogue of sites (DIRECTORY from catalogue.js): fuzzy matching, publishers with many sections, and moving people off old catalogue addresses. |
+| `31-search-online.js` | The searches that go out: websites, YouTube, podcasts, news topics and social accounts, the search type buttons, and sorting out mirror accounts. |
+| `32-search-screen.js` | The add-a-feed search screen: running searches, results, ADD / ADDED / FOLLOWING buttons and pictures. |
+| `33-adult-filter.js` | The adult content filter for social sources (Bluesky, Mastodon, Lemmy, PeerTube): labels, words and the block list. |
+
+**Trending**
+
+| File | What it does |
+|---|---|
+| `40-trending.js` | Trending in your feeds, worked out on the phone: names and subjects from the last 48 hours against their usual level, and the row of topic chips. |
+| `41-topic-page.js` | A trending topic's page: videos, news, conversation, and live posts from Mastodon and Bluesky on request. |
+
+**The look: feed, panels, menus**
+
+| File | What it does |
+|---|---|
+| `50-look.js` | The rail and top strip: placing the controls, which thumb, the long-press sheet, pull to check, and "N NEW · TAP TO SEE". |
+| `51-design-settings.js` | Look settings: Colourful or Basic, colours, side bar, text and picture size. |
+| `52-status.js` | Picking a feed, the status line and health light, the strip's heading. |
+| `53-feed-list.js` | The feed: colour slabs (ogCard), Shorts, Continue listening, keeping your place when redrawing, saving and sharing posts. |
+| `54-filter-panel.js` | The FEEDS panel: find words, what kind, how far back, your feeds by category; own categories. |
+| `55-menu.js` | The menu screens (add, edit, settings): opening, going back, titles and settings pages. |
+| `56-your-feeds.js` | The list of your feeds in the menu: rows, folders, removing. |
+| `57-edit-feed.js` | The EDIT FEED screen: logo, name, folder, address, private, pause, a podcast's start point, health and remove. |
+
+**Listening and watching**
+
+| File | What it does |
+|---|---|
+| `60-one-thing-playing.js` | One thing plays at a time: YouTube players are told to pause when something else starts, and the screen stays on while a video plays. |
+| `61-videos.js` | Videos: playing inside the feed, and the full-screen video page. |
+| `62-downloads.js` | Downloading episodes for offline listening (app only): where an episode plays from (podSrc), the download buttons. |
+| `63-watch.js` | Sending episodes to the watch and keeping places in step (most recent change wins). |
+| `64-podcast-player.js` | The podcast player (pod, playEpisode): places, played, speed, skips, the phone's media controls, reconnecting and the stall guard. |
+| `65-player-strip.js` | The player strip at the bottom and the full episode page. |
+
+**Reading**
+
+| File | What it does |
+|---|---|
+| `70-reader.js` | Reading a story inside YourFeed (reached from Trending): fetching the article, cleaning it with our own allowlist (basicSanitize), the reader page. |
+
+**Settings and Source health**
+
+| File | What it does |
+|---|---|
+| `80-settings.js` | Settings: the service address, downloads, podcast settings, the search list check, FAQs, what we support, community list approvals. |
+| `81-source-health.js` | Source health: what every source is doing, needs attention and quiet sources, and the shareable report. |
+
+**Everything else, and start-up**
+
+| File | What it does |
+|---|---|
+| `90-import-export.js` | Importing and exporting your sources (OPML), saving files on the phone. |
+| `91-onboarding.js` | The first run: interest picker and the spotlight tour. |
+| `92-keyboard.js` | J / K keys, phone or wide layout, keeping forms above the on-screen keyboard. |
+| `93-setup-link.js` | The …/#service=<address> set-up link. |
+| `94-back-button.js` | The Android back button: close what's open, then go back to the main feed. |
+| `99-start.js` | Start-up: one-off data changes (MIGRATIONS, never renumber or remove one), tidying, drawing the feed and the first check. |
+

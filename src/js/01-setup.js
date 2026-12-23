@@ -1,3 +1,6 @@
+// App-wide basics: app or website, build number, opening links outside, settings storage (store), the error log, the
+// story database (itemsDB), the shared state and view, and the website's no-zoom rule.
+
 // The website doesn't zoom, like the app (1 Dec 2026). The viewport tag covers Android and stops iPhones zooming
 // into text boxes, but iPhone Safari ignores user-scalable=no for pinching, so block its pinch gestures here.
 if (!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform())){
@@ -140,4 +143,3 @@ if (!store.get("yf.fromWeek", false)){ view.from = "week"; store.set("tl.view", 
 const saveView = () => store.set("tl.view", view);
 const readerCache = new Map();
 state.feeds.forEach(f => { const m = (f.url || "").match(/^(https:\/\/www\.reddit\.com\/r\/\w+)\/new\/\.rss$/i); if (m) f.url = m[1] + "/.rss"; });
-
