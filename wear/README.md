@@ -10,7 +10,7 @@ A podcast player for the watch. You pick episodes in YourFeed on your phone (SEN
 
 The project opens in Android Studio as it is (`wear/`). On GitHub, run Actions → "Watch build" (`.github/workflows/wear.yml`). It signs with the release key from the Actions secrets and puts `yourfeed-watch.apk` on the `test-build` release.
 
-- **Shrinking:** release builds are shrunk by R8 (`app/proguard-rules.pro`). Class and method names are kept, so crash reports stay readable.
+- **Shrinking:** release builds are shrunk by R8 (`app/proguard-rules.pro`). Class and method names are kept, so crash reports stay readable. Resources that no code names but Wear OS reads (the `yourfeed_watch` capability) are listed in `res/raw/keep.xml`. The build fails if the capability goes missing, because without it the phone can't find the watch.
 - **Installing:** turn on wireless debugging on the watch, then run `adb install yourfeed-watch.apk`.
 
 ## The code (`app/src/main/java/uk/co/appsforus/yourfeed/wear/`)

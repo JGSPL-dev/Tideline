@@ -37,6 +37,8 @@ jobs:
           cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/yourfeed-watch.apk"
           AAPT=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)aapt2
           "$AAPT" dump badging "$GITHUB_WORKSPACE/yourfeed-watch.apk" | grep -E "^package:|uses-feature: name='android.hardware.type.watch'"
+          # The phone finds the watch by this capability (res/values/wear.xml); the shrinker must not remove it (res/raw/keep.xml)
+          "$AAPT" dump resources "$GITHUB_WORKSPACE/yourfeed-watch.apk" | grep -q "array/android_wear_capabilities" || { echo "::error::The watch capability resource was removed from the APK"; exit 1; }
       - uses: actions/upload-artifact@v4
         with:
           name: yourfeed-watch
