@@ -766,6 +766,8 @@ button.og-src{display:block;width:100%;text-align:left;background:none;border:0;
 /* long-press sheet */
 .og-sheet{position:fixed;left:0;right:var(--og-rail);bottom:0;z-index:90;background:#000;display:flex;flex-direction:column;padding:8px 0 calc(8px + env(safe-area-inset-bottom,0px));border-top:3px solid var(--og-hot)}
 :root[data-rail="left"] .og-sheet{left:var(--og-rail);right:0}
+.og-sheetcover{position:fixed;top:0;bottom:0;left:0;right:var(--og-rail);z-index:-1}
+:root[data-rail="left"] .og-sheetcover{left:var(--og-rail);right:0}
 .og-sheetb{height:56px;border:0;border-bottom:1px solid #5A5A5A;background:none;color:#fff;font:400 22px var(--og-disp);text-align:left;padding:0 16px;cursor:pointer;text-transform:uppercase}
 .og-sheetb:last-child{border-bottom:0;color:var(--og-hot)}
 /* video page: whole screen, rail included */
@@ -4962,6 +4964,11 @@ function ogSheet(it){
   document.querySelectorAll(".og-sheet").forEach(n => n.remove());
   const f = feedById(it.feedId);
   const sh = el("div", "og-sheet"); sh.setAttribute("role", "dialog"); sh.setAttribute("aria-label", "Story options");
+  // A see-through cover over the feed while the sheet is open: tapping the feed only closes the sheet, so the tap
+  // can't open or play the story underneath. The rail stays usable (a tap there closes the sheet too, below).
+  const cover = el("div", "og-sheetcover"); cover.setAttribute("aria-hidden", "true");
+  cover.addEventListener("click", e => { e.preventDefault(); e.stopPropagation(); sh.remove(); });
+  sh.append(cover);
   const add = (label, fn) => { const b = el("button", "og-sheetb", label); b.type = "button"; b.onclick = () => { sh.remove(); fn(); }; sh.append(b); return b; };
   if (f) add("ONLY THIS FEED", () => selectFeed(f.id));
   if (f) add("EDIT THIS FEED", () => { openMenu("edit"); setTimeout(() => openEdit(f.id), 200); });
@@ -5357,9 +5364,10 @@ function ogCard(it){
     if (isPod && CAN_DOWNLOAD) acts.append(ogDlBtn(it));
   }
   a.append(acts);
-  // Long press: ONLY THIS SOURCE / EDIT THIS SOURCE / COPY LINK
+  // Long press (635 ms): ONLY THIS FEED / EDIT THIS FEED / MARK … / COPY LINK
+  const LONG_PRESS_MS = 635;
   let lp = 0, sx = 0, sy = 0, fired = false;
-  a.addEventListener("pointerdown", e => { fired = false; sx = e.clientX; sy = e.clientY; clearTimeout(lp); lp = setTimeout(() => { fired = true; ogSheet(it); }, 550); });
+  a.addEventListener("pointerdown", e => { fired = false; sx = e.clientX; sy = e.clientY; clearTimeout(lp); lp = setTimeout(() => { fired = true; ogSheet(it); }, LONG_PRESS_MS); });
   a.addEventListener("pointermove", e => { if (Math.abs(e.clientX - sx) + Math.abs(e.clientY - sy) > 10) clearTimeout(lp); });
   ["pointerup", "pointercancel", "pointerleave"].forEach(ev => a.addEventListener(ev, () => clearTimeout(lp)));
   a.addEventListener("click", e => { if (fired){ e.preventDefault(); e.stopPropagation(); fired = false; } }, true);

@@ -137,9 +137,10 @@ function ogCard(it){
     if (isPod && CAN_DOWNLOAD) acts.append(ogDlBtn(it));
   }
   a.append(acts);
-  // Long press: ONLY THIS SOURCE / EDIT THIS SOURCE / COPY LINK
+  // Long press (635 ms): ONLY THIS FEED / EDIT THIS FEED / MARK … / COPY LINK
+  const LONG_PRESS_MS = 635;
   let lp = 0, sx = 0, sy = 0, fired = false;
-  a.addEventListener("pointerdown", e => { fired = false; sx = e.clientX; sy = e.clientY; clearTimeout(lp); lp = setTimeout(() => { fired = true; ogSheet(it); }, 550); });
+  a.addEventListener("pointerdown", e => { fired = false; sx = e.clientX; sy = e.clientY; clearTimeout(lp); lp = setTimeout(() => { fired = true; ogSheet(it); }, LONG_PRESS_MS); });
   a.addEventListener("pointermove", e => { if (Math.abs(e.clientX - sx) + Math.abs(e.clientY - sy) > 10) clearTimeout(lp); });
   ["pointerup", "pointercancel", "pointerleave"].forEach(ev => a.addEventListener(ev, () => clearTimeout(lp)));
   a.addEventListener("click", e => { if (fired){ e.preventDefault(); e.stopPropagation(); fired = false; } }, true);

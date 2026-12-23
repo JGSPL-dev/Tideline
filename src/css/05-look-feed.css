@@ -119,6 +119,8 @@ button.og-src{display:block;width:100%;text-align:left;background:none;border:0;
 /* long-press sheet */
 .og-sheet{position:fixed;left:0;right:var(--og-rail);bottom:0;z-index:90;background:#000;display:flex;flex-direction:column;padding:8px 0 calc(8px + env(safe-area-inset-bottom,0px));border-top:3px solid var(--og-hot)}
 :root[data-rail="left"] .og-sheet{left:var(--og-rail);right:0}
+.og-sheetcover{position:fixed;top:0;bottom:0;left:0;right:var(--og-rail);z-index:-1}
+:root[data-rail="left"] .og-sheetcover{left:var(--og-rail);right:0}
 .og-sheetb{height:56px;border:0;border-bottom:1px solid #5A5A5A;background:none;color:#fff;font:400 22px var(--og-disp);text-align:left;padding:0 16px;cursor:pointer;text-transform:uppercase}
 .og-sheetb:last-child{border-bottom:0;color:var(--og-hot)}
 /* video page: whole screen, rail included */

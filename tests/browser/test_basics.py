@@ -159,3 +159,29 @@ def test_shop_feed_from_our_site(app):
     assert "shopping" in p.inner_text("#addFolder").lower(), p.inner_text("#addFolder")
     assert "£" in p.text_content("#list")
     assert a.errors == []
+
+
+def test_long_press_menu_and_tap_to_close(app):
+    a = app()
+    p = a.page
+    p.set_viewport_size({"width": 390, "height": 844})
+    p.wait_for_selector("article.card.og", timeout=8000)
+    p.wait_for_timeout(1500); box = p.locator("article.card.og:visible").first.bounding_box()
+    x, y = box["x"] + box["width"] / 2, box["y"] + 40
+    popups = []
+    p.on("popup", lambda pg: popups.append(pg))
+    # 0.6 s is no longer long enough (the hold is 635 ms)
+    p.mouse.move(x, y); p.mouse.down(); p.wait_for_timeout(600); p.mouse.up()
+    p.wait_for_timeout(200)
+    assert p.locator(".og-sheet").count() == 0
+    p.evaluate("document.querySelectorAll('.og-sheet').forEach(n => n.remove())")
+    # Holding longer opens the menu
+    p.mouse.move(x, y); p.mouse.down(); p.wait_for_timeout(750); p.mouse.up()
+    p.wait_for_selector(".og-sheet", timeout=2000)
+    n_popups, url = len(popups), p.url
+    # A tap on the feed only closes the menu: nothing opens underneath
+    p.mouse.click(x, y - 20)
+    p.wait_for_timeout(400)
+    assert p.locator(".og-sheet").count() == 0
+    assert len(popups) == n_popups and p.url == url
+    assert p.locator("#ogVideo, .og-video").count() == 0

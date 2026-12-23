@@ -101,6 +101,11 @@ function ogSheet(it){
   document.querySelectorAll(".og-sheet").forEach(n => n.remove());
   const f = feedById(it.feedId);
   const sh = el("div", "og-sheet"); sh.setAttribute("role", "dialog"); sh.setAttribute("aria-label", "Story options");
+  // A see-through cover over the feed while the sheet is open: tapping the feed only closes the sheet, so the tap
+  // can't open or play the story underneath. The rail stays usable (a tap there closes the sheet too, below).
+  const cover = el("div", "og-sheetcover"); cover.setAttribute("aria-hidden", "true");
+  cover.addEventListener("click", e => { e.preventDefault(); e.stopPropagation(); sh.remove(); });
+  sh.append(cover);
   const add = (label, fn) => { const b = el("button", "og-sheetb", label); b.type = "button"; b.onclick = () => { sh.remove(); fn(); }; sh.append(b); return b; };
   if (f) add("ONLY THIS FEED", () => selectFeed(f.id));
   if (f) add("EDIT THIS FEED", () => { openMenu("edit"); setTimeout(() => openEdit(f.id), 200); });
