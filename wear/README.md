@@ -22,7 +22,7 @@ The project opens in Android Studio as it is (`wear/`). On GitHub, run Actions �
 | `EpisodeListScreen.kt` | The first screen: SOUND (where the sound goes), episodes on the watch (tap to play, hold to remove) and downloads in progress |
 | `PlayerScreen.kt` | The player: progress ring, −15 / play / +30, time, speed, VOL |
 | `SmallScreens.kt` | Connect headphones, Sound (headphones or the watch speaker, kept in `Settings.useSpeaker` and applied by the player with `setPreferredAudioDevice`), volume, remove an episode |
-| `PlaybackService.kt` | Plays in the background (Media3 session): speech audio focus, pauses when headphones disconnect, saves your place, marks an episode played near its end and removes it if the phone's setting says so |
+| `PlaybackService.kt` | Plays in the background (Media3 session): headphone next / previous skip +30 / −15 s (`SkipPlayer`), speech audio focus, pauses when headphones disconnect, saves your place, marks an episode played near its end and removes it if the phone's setting says so |
 | `Episodes.kt` | What's stored: `Episodes` (the list), `Places` (your place, when it last moved, played, the file's real length), `Store` (episode files and download progress), `Settings` (choices sent from the phone) |
 | `LinkService.kt` | Messages from the phone (see below), receiving a file over Bluetooth, and `tellPhone` for messages the other way |
 | `FetchWorker.kt` | Downloads an episode itself: asks for the watch's Wi-Fi, resumes after a drop, leaves 50 MB free, reports progress |

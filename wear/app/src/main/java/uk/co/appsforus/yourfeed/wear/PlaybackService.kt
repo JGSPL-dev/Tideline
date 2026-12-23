@@ -6,6 +6,7 @@ import android.os.Handler
 import android.os.Looper
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
@@ -133,7 +134,7 @@ class PlaybackService : MediaSessionService() {
             this, 0, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        session = MediaSession.Builder(this, player).setSessionActivity(open).build()
+        session = MediaSession.Builder(this, SkipPlayer(player)).setSessionActivity(open).build()
         exo = player
         applySound()
         Settings.prefs(this, soundChanged)
@@ -160,5 +161,30 @@ class PlaybackService : MediaSessionService() {
         }
         session = null
         super.onDestroy()
+    }
+}
+
+/**
+ * One episode plays at a time, so "next" and "previous" (headphone buttons, the watch's media controls) skip within it:
+ * next = forward 30 s, previous = back 15 s, the same as the player's buttons. Without this, a headphone "next" did
+ * nothing (there's no next item to go to).
+ */
+private class SkipPlayer(player: Player) : ForwardingPlayer(player) {
+    override fun seekToNext() = seekForward()
+    override fun seekToNextMediaItem() = seekForward()
+    override fun seekToPrevious() = seekBack()
+    override fun seekToPreviousMediaItem() = seekBack()
+
+    private val skips = setOf(
+        Player.COMMAND_SEEK_TO_NEXT, Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM,
+        Player.COMMAND_SEEK_TO_PREVIOUS, Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM,
+    )
+
+    override fun isCommandAvailable(command: Int): Boolean =
+        if (command in skips) wrappedPlayer.mediaItemCount > 0 else super.isCommandAvailable(command)
+
+    override fun getAvailableCommands(): Player.Commands {
+        val base = super.getAvailableCommands()
+        return if (wrappedPlayer.mediaItemCount > 0) base.buildUpon().addAll(*skips.toIntArray()).build() else base
     }
 }
