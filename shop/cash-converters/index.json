@@ -1,6 +1,6 @@
 {
  "shop": "Cash Converters",
- "updated": "2026-12-23T23:09:07.471Z",
+ "updated": "2026-12-24T03:26:20.493Z",
  "feeds": [
   {
    "name": "Newest listings",
@@ -11,24 +11,20 @@
    "file": "tools-motor--hardware.xml"
   },
   {
-   "name": "Gaming",
-   "file": "gaming.xml"
-  },
-  {
-   "name": "Jewellery & Fashion",
-   "file": "jewellery--fashion.xml"
+   "name": "Music, TV & Video",
+   "file": "music-tv--video.xml"
   },
   {
    "name": "Phones, Cameras & Computers",
    "file": "phones-cameras--computers.xml"
   },
   {
-   "name": "Collectables, Hobbies & Toys",
-   "file": "collectables-hobbies--toys.xml"
+   "name": "Jewellery & Fashion",
+   "file": "jewellery--fashion.xml"
   },
   {
-   "name": "Music, TV & Video",
-   "file": "music-tv--video.xml"
+   "name": "Gaming",
+   "file": "gaming.xml"
   },
   {
    "name": "Outdoor & Sports",
@@ -37,6 +33,10 @@
   {
    "name": "Household & Business",
    "file": "household--business.xml"
+  },
+  {
+   "name": "Collectables, Hobbies & Toys",
+   "file": "collectables-hobbies--toys.xml"
   }
  ]
 }
